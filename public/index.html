@@ -6,7 +6,7 @@
 <title>SpaceJam</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--pw:340px}
+:root{--pw:420px}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#000;overflow:hidden;font-family:'Inter',sans-serif;color:#fff}
 
@@ -34,15 +34,18 @@ body{background:#000;overflow:hidden;font-family:'Inter',sans-serif;color:#fff}
 /* info card bottom left */
 #info-card{
   position:fixed;bottom:0;left:0;
-  width:220px;
-  background:rgba(0,0,0,.75);
-  padding:10px 14px 14px;
+  width:300px;max-width:calc(100vw - var(--pw) - 20px);
+  background:rgba(0,0,0,.8);border-top:1px solid rgba(255,255,255,.1);border-right:1px solid rgba(255,255,255,.1);border-radius:0 12px 0 0;
+  padding:14px 18px 18px;
   display:none;
   z-index:90;
 }
-#info-label{font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;opacity:.5;margin-bottom:3px}
-#info-name{font-size:1rem;font-weight:500;margin-bottom:2px}
-#info-sub{font-size:.72rem;opacity:.5}
+#info-label{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;margin-bottom:5px;display:flex;align-items:center;gap:7px}
+#info-label i{width:9px;height:9px;border-radius:50%;display:inline-block}
+#info-lt{opacity:.6}
+#info-name{font-size:1.35rem;font-weight:600;margin-bottom:4px;line-height:1.2}
+#info-sub{font-size:.85rem;opacity:.75;line-height:1.5}
+#info-act{font-size:.72rem;opacity:.5;margin-top:8px}
 
 /* panel toggle */
 #ptog{
@@ -63,6 +66,14 @@ body{background:#000;overflow:hidden;font-family:'Inter',sans-serif;color:#fff}
   transform:translateX(100%);transition:transform .3s ease;
 }
 #panel.open{transform:translateX(0)}
+#pgrip{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:5}
+#pgrip::after{content:'';position:absolute;left:4px;top:50%;width:3px;height:46px;margin-top:-23px;border-radius:2px;background:rgba(255,255,255,.18);transition:background .2s}
+#pgrip:hover::after,body.resizing #pgrip::after{background:rgba(124,92,252,.8)}
+body.resizing{cursor:ew-resize;user-select:none}
+body.resizing #panel,body.resizing #hdr,body.resizing #ptog{transition:none}
+#pwide{position:absolute;top:10px;left:12px;z-index:6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:#fff;border-radius:7px;font:500 .68rem Inter,sans-serif;padding:4px 9px;cursor:pointer;opacity:.7}
+#pwide:hover{opacity:1}
+@media(max-width:700px){#pgrip,#pwide{display:none}}
 
 /* now playing */
 .np{display:flex;flex-direction:column;align-items:center;padding:1.5rem 1.25rem 1.25rem;border-bottom:1px solid rgba(255,255,255,.07)}
@@ -122,16 +133,22 @@ input[type=range].vs::-webkit-slider-thumb:hover{background:#ddd}
 .sri-a{font-size:.68rem;opacity:.45}
 .sra{background:none;border:none;color:rgba(255,255,255,.35);cursor:pointer;padding:4px;border-radius:50%;transition:all .2s}
 .sra:hover{color:#7c5cfc;background:rgba(124,92,252,.15)}
-.ql{flex:1;overflow-y:auto;padding:.3rem 0}
+.ql{flex:1 0 220px;overflow-y:auto;padding:.3rem 0}
 .ql::-webkit-scrollbar{width:3px}
 .ql::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:2px}
-.qi{display:flex;align-items:center;gap:8px;padding:6px 1rem;cursor:pointer;border-radius:7px;margin:1px 5px;transition:background .15s}
+.qi{display:flex;align-items:center;gap:10px;padding:8px 1rem;cursor:pointer;border-radius:7px;margin:1px 5px;transition:background .15s}
 .qi:hover{background:rgba(255,255,255,.05)}
 .qi.ac{background:rgba(255,255,255,.08)}
-.qt{width:34px;height:34px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:1rem}
+.qn{width:16px;text-align:center;font-size:.7rem;opacity:.35;font-variant-numeric:tabular-nums;flex-shrink:0}
+.qi.ac .qn{opacity:1;color:#7c5cfc}
+.qt{width:44px;height:44px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:1rem}
 .qt img{width:100%;height:100%;object-fit:cover}
 .qi-inf{flex:1;min-width:0}
-.qi-n{font-size:.78rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-by{font-size:.66rem;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.75}
+.qi-by i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.qnow{font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;background:#7c5cfc;color:#fff;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+.qsum{float:right;letter-spacing:0;text-transform:none;opacity:.8}
+.qi-n{font-size:.86rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qi-a{font-size:.68rem;opacity:.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qi-d{font-size:.65rem;opacity:.35;font-variant-numeric:tabular-nums}
 .cm{max-height:120px;overflow-y:auto;margin-bottom:.5rem;display:flex;flex-direction:column;gap:4px}
@@ -236,6 +253,8 @@ button:disabled{opacity:.5;cursor:default}
 <!-- PANEL -->
 <button id="ptog" onclick="togglePanel()" aria-label="Show or hide the player">☰</button>
 <aside id="panel">
+  <div id="pgrip" title="Drag to resize"></div>
+  <button id="pwide" onclick="toggleWide()" title="Make the panel wider or narrower">⇔ Wider</button>
   <div class="np">
     <button class="blocked" id="blocked" onclick="unblock()" style="display:none">Your browser paused autoplay. Press here to hear the room.</button>
     <div class="player-box"><div id="yt"></div></div>
@@ -269,7 +288,7 @@ button:disabled{opacity:.5;cursor:default}
     </div>
     <div id="sr"></div>
   </div>
-  <div class="ps" style="flex-shrink:0"><div class="sl">Up next</div></div>
+  <div class="ps" style="flex-shrink:0"><div class="sl">Queue · anyone in the room can add <span class="qsum" id="qsum"></span></div></div>
   <div class="ql" id="ql"></div>
   <div class="ps" style="margin-top:auto;border-top:1px solid rgba(255,255,255,.07);border-bottom:none">
     <div class="sl">Room chat</div>
@@ -289,9 +308,10 @@ button:disabled{opacity:.5;cursor:default}
 
 <!-- INFO CARD -->
 <div id="info-card">
-  <div id="info-label">ARTIST</div>
+  <div id="info-label"><i id="info-dot"></i><span id="info-lt">ARTIST</span></div>
   <div id="info-name">—</div>
   <div id="info-sub">—</div>
+  <div id="info-act"></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -766,7 +786,7 @@ canvas.addEventListener('click', e => {
     for (const s of SONGS) {
       if (hitTest(s, e.clientX, e.clientY, 14)) {
         flyTo(s.wx, s.wy, Math.max(cam.z, 2.5));
-        showInfo('SONG', s.label, s.artist || s.artistRef?.label || '');
+        showInfo('Song', s.label, `by ${esc(s.artist)}<br>${esc(s.artistRef.genre)}`, s.col, 'Added to the room queue and playing now');
         showToast(`♪  ${s.label}`);
         playSongNode(s);
         return;
@@ -778,7 +798,7 @@ canvas.addEventListener('click', e => {
     for (const a of ARTISTS) {
       if (hitTest(a, e.clientX, e.clientY, 10)) {
         flyTo(a.wx, a.wy, Math.max(cam.z, 1.8));
-        showInfo('ARTIST', a.label, `${a.genre} · ${(a.plays / 1000).toFixed(1)}k plays`);
+        showInfo('Artist', a.label, `${esc(a.genre)}<br>${(a.plays / 1000).toFixed(1)}k plays · ${SONGS.filter((x) => x.artistRef === a).length} songs here`, a.col, 'Zoom in and click a song to play it');
         return;
       }
     }
@@ -787,7 +807,7 @@ canvas.addEventListener('click', e => {
   for (const g of GENRES) {
     if (hitTest(g, e.clientX, e.clientY, 16)) {
       flyTo(g.wx, g.wy, Math.max(cam.z, 1.1));
-      showInfo('GENRE', g.label, `${(g.plays / 1000).toFixed(1)}k plays`);
+      showInfo('Genre', g.label, `${(g.plays / 1000).toFixed(1)}k plays<br>${ARTISTS.filter((x) => x.genreRef === g).length} artists`, g.col, 'Click an artist to explore their songs');
       return;
     }
   }
@@ -833,11 +853,13 @@ function moveTip(mx, my) {
 }
 
 // Info card bottom-left
-function showInfo(label, name, sub) {
+function showInfo(label, name, sub, col, act) {
   const el = document.getElementById('info-card');
-  document.getElementById('info-label').textContent = label;
+  document.getElementById('info-lt').textContent = label;
+  document.getElementById('info-dot').style.background = Array.isArray(col) ? `rgb(${col.join(',')})` : (col || '#888');
   document.getElementById('info-name').textContent = name;
-  document.getElementById('info-sub').textContent = sub;
+  document.getElementById('info-sub').innerHTML = sub;
+  document.getElementById('info-act').textContent = act || '';
   el.style.display = 'block';
 }
 
@@ -924,7 +946,7 @@ function onMessage(m) {
       (m.chat || []).forEach((c) => addMsg(c.name, c.text, c.color));
       if (!booted) boot();
       break;
-    case 'members': members = m.members; renderMembers(); break;
+    case 'members': members = m.members; renderMembers(); renderQueue(); break;
     case 'state': st = m; renderQueue(); renderNowPlaying(); applyPlayback(); break;
     case 'chat': addMsg(m.name, m.text, m.color, m.system); break;
     case 'pong': onPong(m); break;
@@ -1063,14 +1085,18 @@ setInterval(updateProgress, 250);
 
 function renderQueue() {
   const el = $('ql');
+  const tot = st.queue.reduce((a, t) => a + (t.duration || 0), 0);
+  $('qsum').textContent = st.queue.length ? `${st.queue.length} song${st.queue.length === 1 ? '' : 's'}${tot ? ' · ' + fmt(tot) : ''}` : '';
   if (!st.queue.length) {
-    el.innerHTML = '<div style="padding:.8rem 1rem;font-size:.74rem;opacity:.4">The queue is empty. Add a song above.</div>';
+    el.innerHTML = '<div style="padding:.8rem 1rem;font-size:.78rem;opacity:.45;line-height:1.5">The queue is empty. Anyone in the room can search above, or click a song in the galaxy.</div>';
     return;
   }
+  const colorOf = (n) => { const m = members.find((x) => x.name === n); return m ? m.color : '#888'; };
   el.innerHTML = st.queue.map((t, i) => `
-    <div class="qi${i === st.index ? ' ac' : ''}" data-i="${i}" title="${esc('Added by ' + (t.addedBy || 'someone'))}">
+    <div class="qi${i === st.index ? ' ac' : ''}" data-i="${i}">
+      <div class="qn">${i === st.index && st.playing ? '▶' : i + 1}</div>
       <div class="qt">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy">` : '<span>♪</span>'}</div>
-      <div class="qi-inf"><div class="qi-n">${esc(t.title)}</div><div class="qi-a">${esc(t.artist)}</div></div>
+      <div class="qi-inf"><div class="qi-n">${esc(t.title)}${i === st.index ? '<span class="qnow">Now</span>' : ''}</div><div class="qi-a">${esc(t.artist)}</div><div class="qi-by"><i style="background:${esc(colorOf(t.addedBy))}"></i>Added by ${esc(t.addedBy || 'someone')}</div></div>
       <div class="qi-d">${t.duration ? fmt(t.duration) : ''}</div>
       <button class="qx" data-x="${i}" aria-label="Remove from queue">×</button>
     </div>`).join('');
@@ -1193,6 +1219,29 @@ function boot() {
   loadYT();
   setTimeout(() => { if (!panelOpen) togglePanel(); }, 300);
 }
+/* panel width: drag the left edge, or press Wider; remembered */
+const PW_MIN = 340, pwMax = () => Math.round(window.innerWidth * 0.7);
+function setPW(px) {
+  px = Math.max(PW_MIN, Math.min(pwMax(), Math.round(px)));
+  document.documentElement.style.setProperty('--pw', px + 'px');
+  try { localStorage.setItem('sj_pw', String(px)); } catch (e) {}
+  const w = $('pwide'); if (w) w.textContent = px > 520 ? '⇔ Narrower' : '⇔ Wider';
+}
+function toggleWide() {
+  const cur = $('panel').getBoundingClientRect().width;
+  setPW(cur > 520 ? 420 : Math.min(640, pwMax()));
+}
+(function () {
+  let v = 0; try { v = Number(localStorage.getItem('sj_pw')) || 0; } catch (e) {}
+  if (v && window.innerWidth > 700) setPW(v);
+  const g = $('pgrip');
+  g.addEventListener('pointerdown', (e) => {
+    g.setPointerCapture(e.pointerId); document.body.classList.add('resizing');
+    const mv = (ev) => setPW(window.innerWidth - ev.clientX);
+    const up = () => { document.body.classList.remove('resizing'); g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up);
+  });
+})();
 function togglePanel() {
   panelOpen = !panelOpen;
   $('panel').classList.toggle('open', panelOpen);
