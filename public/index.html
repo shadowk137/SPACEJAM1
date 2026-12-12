@@ -284,7 +284,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="sl">Add a song</div>
     <div class="sw">
       <svg class="si" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <input class="si2" id="sq" placeholder="Search, then press Enter" onkeydown="if(event.key==='Enter')doSrch(this.value)" aria-label="Search for a song or paste a YouTube link">
+      <input class="si2" id="sq" placeholder="Search a song, or paste a link or playlist" onkeydown="if(event.key==='Enter')doSrch(this.value)" aria-label="Search for a song or paste a YouTube link">
     </div>
     <div id="sr"></div>
   </div>
@@ -322,7 +322,7 @@ button:disabled{opacity:.5;cursor:default}
 ═══════════════════════════════════════ */
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-let W, H;
+let W, H, CX = innerWidth / 2; // CX = centre of the free space left of the side panel
 const resize = () => { W = canvas.width = innerWidth; H = canvas.height = innerHeight; };
 resize(); addEventListener('resize', resize);
 
@@ -340,12 +340,12 @@ function w2s(wx, wy, wz = 0) {
   const tiltShiftY = wz * cam.tiltY * 40;
   // Perspective scale: nodes closer (higher wz) appear bigger
   const perspScale = 1 + wz * 0.18;
-  const sx = (wx + cam.x + tiltShiftX) * cam.z * perspScale + W / 2;
+  const sx = (wx + cam.x + tiltShiftX) * cam.z * perspScale + CX;
   const sy = (wy + cam.y + tiltShiftY) * cam.z * perspScale + H / 2;
   return { x: sx, y: sy, scale: perspScale };
 }
 function s2w(sx, sy) {
-  return { x: (sx - W / 2) / cam.z - cam.x, y: (sy - H / 2) / cam.z - cam.y };
+  return { x: (sx - CX) / cam.z - cam.x, y: (sy - H / 2) / cam.z - cam.y };
 }
 
 // Track mouse for subtle tilt
@@ -366,139 +366,76 @@ const STARS = Array.from({ length: 500 }, () => ({
   ts: Math.random() * .02 + .004,
 }));
 
-// Genres — large glowing blobs, font size scales with importance
-// wz = depth offset (-1 behind, +1 in front) for 3D perspective
-const GENRES = [
-  { id:'pop',       label:'pop',        wx:-80,  wy:-120, wz: 0.4,  r:110, col:[230,80,200],  fsz:52, plays:9200 },
-  { id:'hiphop',    label:'hip-hop',    wx: 420, wy:-260, wz:-0.3,  r: 95, col:[247,151,30],  fsz:44, plays:7800 },
-  { id:'electronic',label:'electronic', wx: 480, wy: 220, wz: 0.6,  r:100, col:[0,220,255],   fsz:46, plays:8100 },
-  { id:'indierock', label:'indie rock', wx:-480, wy:-300, wz:-0.5,  r: 85, col:[255,110,80],  fsz:40, plays:6200 },
-  { id:'indiepop',  label:'indie pop',  wx: 200, wy: 400, wz: 0.2,  r: 90, col:[255,110,180], fsz:42, plays:7100 },
-  { id:'dreampop',  label:'dream pop',  wx:-200, wy: 380, wz:-0.7,  r: 80, col:[180,80,255],  fsz:38, plays:5800 },
-  { id:'rnb',       label:'r&b',        wx:-400, wy: 160, wz: 0.5,  r: 75, col:[124,92,252],  fsz:36, plays:5300 },
-  { id:'jazz',      label:'jazz',       wx:-360, wy:-480, wz:-0.2,  r: 65, col:[67,233,123],  fsz:32, plays:4100 },
-  { id:'synthwave', label:'synthwave',  wx: 350, wy:-480, wz: 0.8,  r: 60, col:[120,80,255],  fsz:30, plays:3800 },
-  { id:'ambient',   label:'ambient',    wx:-600, wy: 400, wz:-0.4,  r: 55, col:[150,220,200], fsz:28, plays:3200 },
-  { id:'classical', label:'classical',  wx: 650, wy: 420, wz: 0.1,  r: 50, col:[200,220,240], fsz:26, plays:2900 },
-  { id:'latin',     label:'latin',      wx: 100, wy:-480, wz:-0.6,  r: 60, col:[255,80,100],  fsz:30, plays:3600 },
-];
-
-// Artists — smaller glowing blobs with label
-const ARTISTS_RAW = [
-  // pop
-  { label:'Beyoncé',       genre:'pop',        plays:12000 },
-  { label:'The Weeknd',    genre:'pop',        plays:9500  },
-  { label:'Doja Cat',      genre:'pop',        plays:7200  },
-  { label:'Harry Styles',  genre:'pop',        plays:5800  },
-  { label:'Dua Lipa',      genre:'pop',        plays:6400  },
-  // hip-hop
-  { label:'Drake',         genre:'hiphop',     plays:11000 },
-  { label:'Kendrick',      genre:'hiphop',     plays:9800  },
-  { label:'Travis Scott',  genre:'hiphop',     plays:8200  },
-  { label:'J. Cole',       genre:'hiphop',     plays:6500  },
-  // electronic
-  { label:'Daft Punk',     genre:'electronic', plays:8800  },
-  { label:'Disclosure',    genre:'electronic', plays:5200  },
-  { label:'Four Tet',      genre:'electronic', plays:4600  },
-  { label:'Bonobo',        genre:'electronic', plays:4100  },
-  // indie rock
-  { label:'Arctic Monkeys',genre:'indierock',  plays:7600  },
-  { label:'Radiohead',     genre:'indierock',  plays:7200  },
-  { label:'Tame Impala',   genre:'indierock',  plays:8400  },
-  // indie pop
-  { label:'Beach House',   genre:'indiepop',   plays:6200  },
-  { label:'Bon Iver',      genre:'indiepop',   plays:5900  },
-  { label:'Phoebe Bridgers',genre:'indiepop',  plays:5100  },
-  // dream pop
-  { label:'Cocteau Twins', genre:'dreampop',   plays:4200  },
-  { label:'Still Woozy',   genre:'dreampop',   plays:3400  },
-  // r&b
-  { label:'SZA',           genre:'rnb',        plays:7900  },
-  { label:'Frank Ocean',   genre:'rnb',        plays:7200  },
-  { label:'Daniel Caesar', genre:'rnb',        plays:4800  },
-  // jazz
-  { label:'Miles Davis',   genre:'jazz',       plays:5200  },
-  { label:'Coltrane',      genre:'jazz',       plays:4800  },
-  { label:'Bill Evans',    genre:'jazz',       plays:3600  },
-  // synthwave
-  { label:'The Midnight',  genre:'synthwave',  plays:4500  },
-  { label:'Kavinsky',      genre:'synthwave',  plays:3200  },
-  // ambient
-  { label:'Brian Eno',     genre:'ambient',    plays:3800  },
-  { label:'Nils Frahm',    genre:'ambient',    plays:3100  },
-  // classical
-  { label:'Bach',          genre:'classical',  plays:3400  },
-  { label:'Beethoven',     genre:'classical',  plays:3100  },
-  // latin
-  { label:'Bad Bunny',     genre:'latin',      plays:9200  },
-  { label:'J Balvin',      genre:'latin',      plays:6100  },
-];
-
-// Place artists loosely scattered around genres
-const maxPlays = Math.max(...ARTISTS_RAW.map(a => a.plays));
-function placeArtists() {
-  const placed = [];
-  const genreMap = {};
-  GENRES.forEach(g => { genreMap[g.id] = { g, count: 0 }; });
-
-  ARTISTS_RAW.forEach((a, i) => {
-    const gm = genreMap[a.genre];
-    if (!gm) return;
-    const { g } = gm;
-    gm.count++;
-    const spread = g.r * 1.8 + 60;
-    const angle = Math.random() * Math.PI * 2;
-    const dist = g.r * 0.9 + Math.random() * spread;
-    const r = 8 + (a.plays / maxPlays) * 32;
-    const fsz = 11 + (a.plays / maxPlays) * 18;
-    // wz varies slightly from parent genre for 3D scatter
-    const wz = g.wz + (Math.random() - 0.5) * 0.6;
-    placed.push({
-      ...a, r, fsz, wz,
-      wx: g.wx + Math.cos(angle) * dist,
-      wy: g.wy + Math.sin(angle) * dist,
-      col: g.col,
-      type: 'artist',
-      genreRef: g,
-    });
-  });
-  return placed;
+/* ═══════════════════════════════════════
+   LIVE GALAXY: nothing is pre-made. The room's own songs make it.
+   Every song anyone adds becomes a node, its artist a bigger node around the
+   centre, and nodes swell as songs get played. Built from the server's list,
+   so everybody in the room sees the same galaxy.
+═══════════════════════════════════════ */
+const HUB = { id: 'room', label: 'Our room', wx: 0, wy: 0, wz: 0, r: 60, col: [124, 92, 252], fsz: 30, plays: 0, type: 'genre' };
+const GENRES = [HUB];     // the centre of the galaxy
+const ARTISTS = [];
+const SONGS = [];
+const RIPPLES = [];       // short "something was born / is playing" rings
+const artistByName = new Map(), songById = new Map();
+let galaxyReady = false, galaxyPlayingId = null, galaxyIsPlaying = false;
+const GOLDEN = 2.399963;
+const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+function hsl2rgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
+const SONG_Z = 0.35; // songs are visible from the default zoom now
 
-const ARTISTS = placeArtists();
-
-// Songs (sub-nodes) — tiny dots that appear when zoomed in on an artist
-const SONGS_RAW = [
-  { label:'Blinding Lights',    artist:'The Weeknd' },
-  { label:'Starboy',            artist:'The Weeknd' },
-  { label:'God\'s Plan',        artist:'Drake' },
-  { label:'One Dance',          artist:'Drake' },
-  { label:'HUMBLE.',            artist:'Kendrick' },
-  { label:'Sicko Mode',         artist:'Travis Scott' },
-  { label:'Around the World',   artist:'Daft Punk' },
-  { label:'Get Lucky',          artist:'Daft Punk' },
-  { label:'Do I Wanna Know?',   artist:'Arctic Monkeys' },
-  { label:'Space Song',         artist:'Beach House' },
-  { label:'Nights',             artist:'Frank Ocean' },
-  { label:'Good Days',          artist:'SZA' },
-  { label:'Levitating',         artist:'Dua Lipa' },
-  { label:'Telepatia',          artist:'Bad Bunny' },
-];
-
-// Attach songs to artists, scatter around them
-const SONGS = SONGS_RAW.map(s => {
-  const artist = ARTISTS.find(a => a.label === s.artist);
-  if (!artist) return null;
-  const angle = Math.random() * Math.PI * 2;
-  const dist = artist.r + 25 + Math.random() * 50;
-  const wz = artist.wz + (Math.random() - 0.5) * 0.5;
-  return {
-    ...s, r: 7 + Math.random() * 5, fsz: 10, wz,
-    wx: artist.wx + Math.cos(angle) * dist,
-    wy: artist.wy + Math.sin(angle) * dist,
-    col: artist.col, artistRef: artist, type: 'song',
-  };
-}).filter(Boolean);
+function growGalaxy(list) {
+  const firstLoad = !galaxyReady; galaxyReady = true;
+  const fresh = [], freshArtists = [];
+  for (const g of list) {
+    let s = songById.get(g.id);
+    if (!s) {
+      const an = (g.artist || 'Unknown').trim() || 'Unknown', key = an.toLowerCase();
+      let a = artistByName.get(key);
+      if (!a) {
+        const idx = ARTISTS.length, ang = idx * GOLDEN, rad = 200 + 75 * Math.sqrt(idx);
+        const h = hashStr(key) % 360;
+        a = { label: an, genre: '', col: hsl2rgb(h, 0.85, 0.6), wx: Math.cos(ang) * rad, wy: Math.sin(ang) * rad,
+          wz: ((hashStr(key + 'z') % 100) / 100 - 0.5) * 0.9, r: 0.5, rt: 34, fsz: 16, plays: 0, type: 'artist', genreRef: HUB, songs: [] };
+        ARTISTS.push(a); artistByName.set(key, a); freshArtists.push(a);
+      }
+      const k = a.songs.length, ang = k * GOLDEN + (hashStr(a.label) % 628) / 100, dist = 85 + 28 * Math.sqrt(k);
+      s = { id: g.id, label: g.title, artist: a.label, col: a.col, artistRef: a, type: 'song', r: 0.5, rt: 9, fsz: 10,
+        wx: a.wx + Math.cos(ang) * dist, wy: a.wy + Math.sin(ang) * dist, wz: a.wz + ((hashStr(g.id) % 100) / 100 - 0.5) * 0.5, meta: g };
+      a.songs.push(s); SONGS.push(s); songById.set(g.id, s); fresh.push(s);
+    }
+    s.meta = g; s.plays = g.plays || 0;
+  }
+  for (const a of ARTISTS) {
+    a.plays = a.songs.reduce((n, x) => n + x.plays, 0);
+    a.rt = 34 + Math.min(34, 7 * Math.sqrt(a.plays) + 3 * a.songs.length);
+  }
+  for (const x of SONGS) x.rt = 9 + Math.min(11, 3.2 * Math.sqrt(x.plays));
+  HUB.plays = SONGS.reduce((n, x) => n + x.plays, 0);
+  HUB.rt = 60 + Math.min(40, 2 * Math.sqrt(HUB.plays) + ARTISTS.length);
+  if (HUB.rt === undefined) HUB.rt = HUB.r;
+  const h = document.getElementById('hint');
+  h.textContent = SONGS.length ? 'Drag to explore · Scroll to zoom · Click a song to play it for the room'
+    : 'Your galaxy is empty. Add a song or paste a playlist link, and watch it grow.';
+  if (firstLoad) return;
+  for (const s of fresh) RIPPLES.push({ wx: s.wx, wy: s.wy, wz: s.wz, col: s.col, t0: performance.now() });
+  for (const a of freshArtists) RIPPLES.push({ wx: a.wx, wy: a.wy, wz: a.wz, col: a.col, t0: performance.now(), big: true });
+  if (fresh.length === 1) {
+    const g = fresh[0].meta;
+    showToast(`✦ ${g.addedBy || 'Someone'} added “${g.title}”` + (freshArtists.length ? ` · ${fresh[0].artist} joined the galaxy` : ''));
+  } else if (fresh.length > 1) {
+    showToast(`✦ ${fresh.length} new songs joined the galaxy` + (freshArtists.length ? ` from ${freshArtists.length} artist${freshArtists.length > 1 ? 's' : ''}` : ''));
+  }
+}
+function tickGalaxy() { // nodes swell toward their target size
+  HUB.r = lerp(HUB.r, HUB.rt || HUB.r, 0.05);
+  for (const a of ARTISTS) a.r = lerp(a.r, a.rt, 0.06);
+  for (const x of SONGS) x.r = lerp(x.r, x.rt, 0.06);
+}
 
 /* ═══════════════════════════════════════
    RENDER LOOP
@@ -567,6 +504,9 @@ function draw() {
   cam.tiltX = lerp(cam.tiltX, tgt.tiltX, 0.04);
   cam.tiltY = lerp(cam.tiltY, tgt.tiltY, 0.04);
 
+  const pnl = document.getElementById('panel');
+  CX = lerp(CX, (document.body.classList.contains('panel-open') && W > 700) ? (W - pnl.offsetWidth) / 2 : W / 2, 0.15);
+  tickGalaxy();
   ctx.clearRect(0, 0, W, H);
 
   // ── STARS (parallax by depth layer)
@@ -574,7 +514,7 @@ function draw() {
     s.tw += s.ts;
     const alpha = s.a * (0.5 + 0.5 * Math.sin(s.tw));
     const depthFactor = 0.25 + s.d * 0.75;
-    const px = s.x * cam.z * depthFactor + W / 2 + cam.x * cam.z * depthFactor;
+    const px = s.x * cam.z * depthFactor + CX + cam.x * cam.z * depthFactor;
     const py = s.y * cam.z * depthFactor + H / 2 + cam.y * cam.z * depthFactor;
     if (px < -4 || px > W + 4 || py < -4 || py > H + 4) continue;
     ctx.beginPath();
@@ -595,8 +535,8 @@ function draw() {
   }
 
   // ── CONNECTION LINES: artist → song (only when zoomed in)
-  if (cam.z > 1.0) {
-    const songLineAlpha = Math.min(0.18, (cam.z - 1.0) / 4);
+  if (cam.z > SONG_Z) {
+    const songLineAlpha = Math.min(0.3, (cam.z - SONG_Z) / 2);
     for (const s of SONGS) {
       const ar = s.artistRef;
       const as_ = w2s(ar.wx, ar.wy, ar.wz);
@@ -661,13 +601,13 @@ function draw() {
     }
   }
 
-  // ── SONG NODES (visible from zoom 0.8+, fully interactive)
-  if (cam.z > 0.8) {
+  // ── SONG NODES (fully interactive)
+  if (cam.z > SONG_Z) {
     for (const s of SONGS) {
       const { x: sx, y: sy, scale: ps } = w2s(s.wx, s.wy, s.wz);
       if (sx < -80 || sx > W + 80 || sy < -80 || sy > H + 80) continue;
 
-      const alpha = Math.min(1, (cam.z - 0.8) / 0.7);
+      const alpha = Math.min(1, (cam.z - SONG_Z) / 0.35);
       const scaledR = s.r * cam.z * ps;
       const isH = hovered === s;
       const pulse = 1 + (isH ? 0.2 : 0.06) * Math.sin(frame * 0.025 + s.wx * 0.02);
@@ -698,11 +638,34 @@ function draw() {
 
       // label fades in a bit earlier than before
       const lfsz2 = Math.max(8, Math.min(12, s.fsz * cam.z * ps * 0.7));
-      const la2 = Math.min(1, (cam.z - 0.9) / 0.5);
+      const la2 = Math.min(1, (cam.z - SONG_Z - 0.05) / 0.3);
       ctx.globalAlpha = alpha * la2;
       drawLabel(sx, sy + scaledR * 0.9 + lfsz2 * 0.9, s.label, lfsz2, s.col, 1);
       ctx.globalAlpha = 1;
     }
+  }
+
+  // ── NOW PLAYING: the song that is playing breathes with a ring
+  if (galaxyPlayingId && galaxyIsPlaying) {
+    const s = songById.get(galaxyPlayingId);
+    if (s) {
+      const { x: sx, y: sy, scale: ps } = w2s(s.wx, s.wy, s.wz);
+      const base = Math.max(s.r, 9) * cam.z * ps;
+      for (let k = 0; k < 2; k++) {
+        const ph = ((frame * 0.012 + k * 0.5) % 1);
+        ctx.beginPath(); ctx.arc(sx, sy, base * (1.4 + ph * 2.2), 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(s.col, 0.55 * (1 - ph)); ctx.lineWidth = 1.4; ctx.stroke();
+      }
+    }
+  }
+  // ── RIPPLES: a node was just born
+  const now = performance.now();
+  for (let i = RIPPLES.length - 1; i >= 0; i--) {
+    const rp = RIPPLES[i], age = (now - rp.t0) / (rp.big ? 2200 : 1600);
+    if (age >= 1) { RIPPLES.splice(i, 1); continue; }
+    const { x: sx, y: sy, scale: ps } = w2s(rp.wx, rp.wy, rp.wz);
+    ctx.beginPath(); ctx.arc(sx, sy, (14 + age * (rp.big ? 190 : 120)) * cam.z * ps, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(rp.col, 0.8 * (1 - age)); ctx.lineWidth = 2 * (1 - age) + 0.5; ctx.stroke();
   }
 }
 
@@ -733,7 +696,7 @@ canvas.addEventListener('wheel', e => {
   const factor = e.deltaY < 0 ? 1.09 : 0.92;
   const nz = Math.max(0.12, Math.min(6, tgt.z * factor));
   const { x: wx, y: wy } = s2w(e.clientX, e.clientY);
-  tgt.x = (e.clientX - W / 2) / nz - wx;
+  tgt.x = (e.clientX - CX) / nz - wx;
   tgt.y = (e.clientY - H / 2) / nz - wy;
   tgt.z = nz;
 }, { passive: false });
@@ -758,7 +721,7 @@ canvas.addEventListener('touchmove', e => {
     const my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
     const nz = Math.max(0.12, Math.min(6, tgt.z * factor));
     const { x: wx, y: wy } = s2w(mx, my);
-    tgt.x = (mx - W / 2) / nz - wx;
+    tgt.x = (mx - CX) / nz - wx;
     tgt.y = (my - H / 2) / nz - wy;
     tgt.z = nz;
     ltd = nd;
@@ -782,11 +745,11 @@ function hitTest(node, mx, my, extraRadius = 0) {
 canvas.addEventListener('click', e => {
   if (didDrag) { didDrag = false; return; }
   // songs first (smallest, on top)
-  if (cam.z > 0.8) {
+  if (cam.z > SONG_Z) {
     for (const s of SONGS) {
       if (hitTest(s, e.clientX, e.clientY, 14)) {
         flyTo(s.wx, s.wy, Math.max(cam.z, 2.5));
-        showInfo('Song', s.label, `by ${esc(s.artist)}<br>${esc(s.artistRef.genre)}`, s.col, 'Added to the room queue and playing now');
+        showInfo('Song', s.label, `by ${esc(s.artist)}<br>Added by ${esc(s.meta.addedBy || 'someone')} · played ${s.plays} time${s.plays === 1 ? '' : 's'}`, s.col, 'Playing now for everyone in the room');
         showToast(`♪  ${s.label}`);
         playSongNode(s);
         return;
@@ -798,7 +761,7 @@ canvas.addEventListener('click', e => {
     for (const a of ARTISTS) {
       if (hitTest(a, e.clientX, e.clientY, 10)) {
         flyTo(a.wx, a.wy, Math.max(cam.z, 1.8));
-        showInfo('Artist', a.label, `${esc(a.genre)}<br>${(a.plays / 1000).toFixed(1)}k plays · ${SONGS.filter((x) => x.artistRef === a).length} songs here`, a.col, 'Zoom in and click a song to play it');
+        showInfo('Artist', a.label, `${a.songs.length} song${a.songs.length === 1 ? '' : 's'} in this room<br>played ${a.plays} time${a.plays === 1 ? '' : 's'}`, a.col, 'Click one of its songs to play it');
         return;
       }
     }
@@ -807,7 +770,7 @@ canvas.addEventListener('click', e => {
   for (const g of GENRES) {
     if (hitTest(g, e.clientX, e.clientY, 16)) {
       flyTo(g.wx, g.wy, Math.max(cam.z, 1.1));
-      showInfo('Genre', g.label, `${(g.plays / 1000).toFixed(1)}k plays<br>${ARTISTS.filter((x) => x.genreRef === g).length} artists`, g.col, 'Click an artist to explore their songs');
+      showInfo('Room', 'Our galaxy', `${SONGS.length} song${SONGS.length === 1 ? '' : 's'} · ${ARTISTS.length} artist${ARTISTS.length === 1 ? '' : 's'}<br>${g.plays} plays so far`, g.col, 'It grows with every song anyone adds');
       return;
     }
   }
@@ -822,7 +785,7 @@ function flyTo(wx, wy, z) {
 // Hover detection — same order: songs > artists > genres
 function doHover(mx, my) {
   hovered = null;
-  if (cam.z > 0.8) {
+  if (cam.z > SONG_Z) {
     for (const s of SONGS) {
       if (hitTest(s, mx, my, 12)) { hovered = s; return; }
     }
@@ -844,7 +807,7 @@ function moveTip(mx, my) {
     tipEl.style.display = 'block';
     tipEl.style.left = (mx + 14) + 'px';
     tipEl.style.top = (my - 24) + 'px';
-    tipEl.textContent = hovered.type === 'song' ? `♪ ${hovered.label} · click to play` : hovered.label;
+    tipEl.textContent = hovered.type === 'song' ? `♪ ${hovered.label} · click to play` : hovered.type === 'artist' ? `${hovered.label} · ${hovered.songs.length} song${hovered.songs.length === 1 ? '' : 's'}` : hovered.label;
     canvas.style.cursor = 'pointer';
   } else {
     tipEl.style.display = 'none';
@@ -946,6 +909,7 @@ function onMessage(m) {
       (m.chat || []).forEach((c) => addMsg(c.name, c.text, c.color));
       if (!booted) boot();
       break;
+    case 'galaxy': growGalaxy(m.songs || []); break;
     case 'members': members = m.members; renderMembers(); renderQueue(); break;
     case 'state': st = m; renderQueue(); renderNowPlaying(); applyPlayback(); break;
     case 'chat': addMsg(m.name, m.text, m.color, m.system); break;
@@ -1067,6 +1031,7 @@ const PAUSE_ICON = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
 
 function renderNowPlaying() {
   const cur = st.queue[st.index];
+  galaxyPlayingId = cur ? cur.id : null; galaxyIsPlaying = !!st.playing;
   $('tn').textContent = cur ? cur.title : 'Nothing playing';
   $('ta').textContent = cur ? cur.artist : 'Search a song, or click one in the galaxy';
   $('pi').innerHTML = st.playing ? PAUSE_ICON : PLAY_ICON;
@@ -1125,6 +1090,7 @@ async function doSrch(q) {
   q = q.trim(); if (!q) return;
   const el = $('sr'); el.classList.add('v');
   const isLink = LINK_RE.test(q);
+  if (isLink && /[?&]list=[\w-]{10,}/.test(q) && !/[?&]v=/.test(q) && !/youtu\.be\//.test(q)) return addPlaylist(q);
   if (!isLink && !searchOn) {
     el.innerHTML = '<div class="sr-msg">Search isn’t set up on this server. Paste a YouTube link instead.</div>';
     return;
@@ -1139,6 +1105,21 @@ async function doSrch(q) {
   } catch (e) {
     el.innerHTML = `<div class="sr-msg">${esc(e.message)}</div>`;
   }
+}
+async function addPlaylist(url) {
+  const el = $('sr'); el.classList.add('v');
+  if (!searchOn) { el.innerHTML = '<div class="sr-msg">Playlists need a YouTube API key on the server. You can paste single song links instead.</div>'; return; }
+  el.innerHTML = '<div class="sr-msg">Loading the playlist…</div>';
+  try {
+    const r = await fetch('/api/playlist?url=' + encodeURIComponent(url));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not load that playlist.');
+    const tracks = d.results || [];
+    if (!tracks.length) { el.innerHTML = '<div class="sr-msg">No playable songs found. The playlist may be private, empty, or blocked here.</div>'; return; }
+    send({ type: 'addMany', tracks });
+    el.classList.remove('v'); $('sq').value = '';
+    showToast(`Adding ${tracks.length} songs from the playlist…`);
+  } catch (e) { el.innerHTML = `<div class="sr-msg">${esc(e.message)}</div>`; }
 }
 function renderSR() {
   const el = $('sr');
@@ -1162,23 +1143,10 @@ $('sr').addEventListener('click', (e) => {
 });
 
 /* A song node in the galaxy: find it on YouTube and play it for everyone. */
-async function playSongNode(s) {
-  if (!booted) return;
-  const artist = s.artist || (s.artistRef && s.artistRef.label) || '';
-  const q = `${s.label} ${artist}`.trim();
-  try {
-    let t = songCache.get(q);
-    if (!t) {
-      if (!searchOn) { showToast('Song search needs a YouTube API key. You can paste a link instead.'); return; }
-      const r = await fetch('/api/search?q=' + encodeURIComponent(q));
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Search failed. Try again.');
-      t = (d.results || [])[0];
-      if (!t) { showToast('No playable result for “' + s.label + '”'); return; }
-      songCache.set(q, t);
-    }
-    send({ type: 'add', track: t, playNow: true });
-  } catch (e) { showToast(e.message); }
+function playSongNode(s) {
+  if (!booted || !s.meta) return;
+  const g = s.meta;
+  send({ type: 'add', track: { id: g.id, title: g.title, artist: g.artist, duration: g.duration }, playNow: true });
 }
 
 /* ── Chat ── */
