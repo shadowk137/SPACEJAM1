@@ -43,3 +43,6 @@ Drag the left edge of the side panel to resize it, or press "Wider". The queue s
 
 ## Songs that will not play
 Labels often block embedding of official videos. Search prefers auto-generated "Topic" audio uploads, which usually play. Set `REGION` in `.env` (default IN) to your country. If one is still blocked, remove it from the queue and pick another result.
+
+## The galaxy
+Nothing is pre-made. The galaxy starts empty, and every song anyone adds becomes a node, with its artist around the centre ("Our room"). Nodes swell as songs are played, the song playing right now pulses, and a ring plus a note appears when something new joins. Paste a YouTube **playlist** link in the search box to add up to 100 songs at once (needs the API key).

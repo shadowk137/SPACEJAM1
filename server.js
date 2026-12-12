@@ -139,6 +139,38 @@ async function searchTracks(q) {
   return out.slice(0, 10).map(({ topic, ...t }) => t);
 }
 
+async function playlistTracks(listId) {
+  const items = [];
+  let pageToken;
+  for (let page = 0; page < 2; page++) { // up to 100 songs
+    const d = await ytFetch('playlistItems', { part: 'snippet', playlistId: listId, maxResults: '50', ...(pageToken ? { pageToken } : {}) });
+    items.push(...(d.items || []));
+    pageToken = d.nextPageToken;
+    if (!pageToken) break;
+  }
+  const ids = items.map((i) => i.snippet && i.snippet.resourceId && i.snippet.resourceId.videoId).filter((x) => /^[\w-]{11}$/.test(x || ''));
+  const out = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const det = await ytFetch('videos', { part: 'contentDetails,status,snippet', id: chunk.join(',') });
+    const byId = new Map((det.items || []).map((v) => [v.id, v]));
+    for (const id of chunk) {
+      const v = byId.get(id);
+      if (!v || (v.status && v.status.embeddable === false)) continue;
+      const rr = v.contentDetails && v.contentDetails.regionRestriction;
+      if (rr && ((rr.blocked && rr.blocked.includes(REGION)) || (rr.allowed && !rr.allowed.includes(REGION)))) continue;
+      out.push({
+        id,
+        title: decodeEntities(v.snippet.title).slice(0, 200),
+        artist: decodeEntities(v.snippet.channelTitle || '').replace(/ - Topic$/, '').slice(0, 100),
+        thumb: thumbFor(id),
+        duration: parseIsoDuration(v.contentDetails && v.contentDetails.duration),
+      });
+    }
+  }
+  return out;
+}
+
 const URL_RE = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/;
 
 async function resolveLink(input) {
@@ -247,6 +279,15 @@ const server = http.createServer(async (req, res) => {
       if (!track) { track = await resolveLink(input); cacheSet(ck, track); }
       return sendJson(res, 200, { results: [track] });
     }
+    if (url.pathname === '/api/playlist') {
+      if (rateLimited(ip, 'playlist', 6, 60000)) return sendJson(res, 429, { error: 'Slow down a little, then try again.' });
+      const m = /[?&]list=([\w-]{10,60})/.exec(url.searchParams.get('url') || '');
+      if (!m) return sendJson(res, 400, { error: 'That doesn’t look like a YouTube playlist link.' });
+      const ck = 'p|' + m[1];
+      let results = cacheGet(ck);
+      if (!results) { results = await playlistTracks(m[1]); cacheSet(ck, results); }
+      return sendJson(res, 200, { results });
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     return serveStatic(req, res, url.pathname);
   } catch (err) {
@@ -267,6 +308,8 @@ const rooms = new Map();
 function newRoom(code) {
   return {
     code,
+    songs: new Map(), // every song ever added to the room, with play counts: the galaxy is drawn from this
+    gv: 0, gvSent: 0,
     clients: new Set(),
     queue: [],
     index: -1,
@@ -283,7 +326,17 @@ function newRoom(code) {
 
 const position = (r) => (r.playing ? r.basePos + (Date.now() - r.baseTime) : r.basePos);
 
+function recordSong(r, t) {
+  if (!r.songs.has(t.id)) {
+    if (r.songs.size >= 300) return;
+    r.songs.set(t.id, { id: t.id, title: t.title, artist: t.artist, thumb: t.thumb, duration: t.duration, addedBy: t.addedBy, plays: 0 });
+    r.gv += 1;
+  }
+}
+const galaxyMsg = (r) => JSON.stringify({ type: 'galaxy', songs: [...r.songs.values()] });
 function startTrack(r, i) {
+  const cur = r.queue[i];
+  if (cur) { recordSong(r, cur); const g = r.songs.get(cur.id); if (g) { g.plays += 1; r.gv += 1; } }
   r.index = i; r.playing = true; r.ended = false;
   r.basePos = 0; r.baseTime = Date.now(); r.playId += 1;
 }
@@ -303,7 +356,10 @@ function snapshot(r) {
 function broadcast(r, str, except) {
   for (const c of r.clients) if (c !== except && c.readyState === 1) c.send(str);
 }
-const pushState = (r) => broadcast(r, snapshot(r));
+const pushState = (r) => {
+  broadcast(r, snapshot(r));
+  if (r.gv !== r.gvSent) { r.gvSent = r.gv; broadcast(r, galaxyMsg(r)); }
+};
 const membersOf = (r) => [...r.clients].map((c) => ({ id: c.meta.id, name: c.meta.name, color: c.meta.color }));
 const pushMembers = (r) => broadcast(r, JSON.stringify({ type: 'members', members: membersOf(r) }));
 const notice = (r, text, except) => broadcast(r, JSON.stringify({ type: 'chat', system: true, text, ts: Date.now() }), except);
@@ -340,6 +396,7 @@ function recoverFromError(r) {
     if (r.index !== idx || r.queue[idx] !== t) return pushState(r); // room moved on meanwhile
     if (!alt) return skipFailed(r, t);
     r.queue[idx] = { ...alt, addedBy: t.addedBy, tried: [...tried, alt.id] };
+    recordSong(r, r.queue[idx]);
     broadcast(r, JSON.stringify({ type: 'chat', system: true, text: `“${t.title}” is blocked here, trying another version`, ts: Date.now() }));
     startTrack(r, idx);
     pushState(r);
@@ -381,6 +438,7 @@ function handleJoin(ws, m) {
   r.clients.add(ws);
   send(ws, { type: 'welcome', you: { id: ws.meta.id, name, color: ws.meta.color }, members: membersOf(r), chat: r.chat, code });
   ws.send(snapshot(r));
+  ws.send(galaxyMsg(r));
   pushMembers(r);
   notice(r, `${name} joined`, ws);
 }
@@ -394,7 +452,22 @@ function handleMessage(ws, m) {
       if (!t) return;
       if (r.queue.length >= MAX_QUEUE) return send(ws, { type: 'error', message: 'The queue is full.', soft: true });
       r.queue.push(t);
+      recordSong(r, t);
       if (r.index === -1 || r.ended || m.playNow === true) startTrack(r, r.queue.length - 1);
+      return pushState(r);
+    }
+    case 'addMany': { // a whole playlist at once
+      if (!Array.isArray(m.tracks)) return;
+      let added = 0;
+      for (const raw of m.tracks.slice(0, 100)) {
+        if (r.queue.length >= MAX_QUEUE) break;
+        const t = cleanTrack(raw, name);
+        if (!t) continue;
+        r.queue.push(t); recordSong(r, t); added += 1;
+      }
+      if (!added) return;
+      if (r.index === -1 || r.ended) startTrack(r, r.queue.length - added);
+      notice(r, `${name} added ${added} songs from a playlist`);
       return pushState(r);
     }
     case 'play': {
@@ -481,7 +554,7 @@ function handleClose(ws) {
 
 /* ───────────────────────── WebSocket ───────────────────────── */
 
-const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://localhost');

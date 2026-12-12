@@ -26,10 +26,13 @@ function startMock() {
         ],
       });
     }
+    if (u.pathname === '/youtube/v3/playlistItems') {
+      return json(200, { items: ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'NOEMBED0000'].map((id) => ({ snippet: { resourceId: { videoId: id } } })) });
+    }
     if (u.pathname === '/youtube/v3/videos') {
       mockCalls.videos += 1;
       const ids = u.searchParams.get('id').split(',');
-      return json(200, { items: ids.map((id) => ({ id, contentDetails: { duration: 'PT3M20S' }, status: { embeddable: id !== 'NOEMBED0000' } })) });
+      return json(200, { items: ids.map((id) => ({ id, snippet: { title: 'PL ' + id, channelTitle: 'PL Artist - Topic' }, contentDetails: { duration: 'PT3M20S' }, status: { embeddable: id !== 'NOEMBED0000' } })) });
     }
     if (u.pathname === '/oembed') {
       mockCalls.oembed += 1;
@@ -468,4 +471,39 @@ test('without an API key, search is off but links still work', async () => {
     const ok = await fetch(`${b}/api/resolve?url=${encodeURIComponent('https://youtu.be/AAAAAAAAAAA')}`);
     assert.equal(ok.status, 200);
   } finally { s.p.kill(); }
+});
+
+test('the room keeps a galaxy of every song added, with play counts', async () => {
+  const room = newRoom();
+  const a = client('Ana', room); await a.ready;
+  a.send({ type: 'add', track: track('AAAAAAAAAAA', { title: 'One' }) });
+  a.send({ type: 'add', track: track('BBBBBBBBBBB', { title: 'Two' }) });
+  const g1 = await a.until((m) => m.type === 'galaxy' && m.songs.length === 2);
+  assert.equal(g1.songs.find((x) => x.id === 'AAAAAAAAAAA').plays, 1, 'the first song auto-played');
+  assert.equal(g1.songs[0].addedBy, 'Ana');
+  a.send({ type: 'play', index: 1 });
+  const g2 = await a.until((m) => m.type === 'galaxy' && m.songs.find((x) => x.id === 'BBBBBBBBBBB').plays === 1);
+  assert.ok(g2);
+  a.send({ type: 'remove', index: 0 });
+  const b = client('Ben', room); await b.ready;
+  const g3 = await b.until((m) => m.type === 'galaxy');
+  assert.equal(g3.songs.length, 2, 'removed songs stay in the galaxy for late joiners');
+  a.ws.close(); b.ws.close();
+});
+
+test('a playlist link loads its embeddable songs, and addMany queues them', async () => {
+  const r = await fetch(`${base}/api/playlist?url=${encodeURIComponent('https://www.youtube.com/playlist?list=PLabcdefghij123')}`);
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.deepEqual(d.results.map((x) => x.id), ['AAAAAAAAAAA', 'BBBBBBBBBBB']);
+  assert.equal(d.results[0].artist, 'PL Artist');
+  const bad = await fetch(`${base}/api/playlist?url=${encodeURIComponent('https://example.com')}`);
+  assert.equal(bad.status, 400);
+  const room = newRoom();
+  const a = client('Ana', room); await a.ready;
+  a.send({ type: 'addMany', tracks: d.results });
+  const s1 = await nextState(a, (m) => m.queue.length === 2);
+  assert.equal(s1.index, 0);
+  assert.equal(s1.playing, true);
+  a.ws.close();
 });
