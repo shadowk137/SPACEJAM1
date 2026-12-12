@@ -255,16 +255,24 @@ test('end of queue stops, and adding a song afterwards starts it', async () => {
   a.ws.close();
 });
 
-test('a song that cannot be embedded is skipped with a notice', async () => {
+test('a blocked song is swapped for another upload, then skipped when none works', async () => {
   const room = newRoom();
   const a = client('Ana', room); await a.ready;
   a.send({ type: 'add', track: track('AAAAAAAAAAA', { title: 'Locked' }) });
-  a.send({ type: 'add', track: track('BBBBBBBBBBB') });
+  a.send({ type: 'add', track: track('CCCCCCCCCCC') });
   const s0 = await nextState(a, (m) => m.queue.length === 2);
   a.send({ type: 'ended', playId: s0.playId, error: 150 });
-  await nextState(a, (m) => m.index === 1);
+  a.send({ type: 'ended', playId: s0.playId, error: 150 }); // a second listener reports the same failure
+  const s1 = await nextState(a, (m) => m.queue[0].id === 'BBBBBBBBBBB');
+  assert.equal(s1.index, 0);
+  assert.equal(s1.queue.length, 2, 'duplicate reports do not swap twice');
+  assert.equal(s1.playing, true);
+  assert.ok(a.chat.find((c) => c.system && /trying another version/.test(c.text)));
+  a.send({ type: 'ended', playId: s1.playId, error: 150 }); // the replacement fails too
+  const s2 = await nextState(a, (m) => m.index === 1);
+  assert.equal(s2.queue[1].id, 'CCCCCCCCCCC');
   const note = a.chat.find((c) => c.system && /Skipped/.test(c.text));
-  assert.ok(note && /Locked/.test(note.text));
+  assert.ok(note && /Second/.test(note.text));
   a.ws.close();
 });
 

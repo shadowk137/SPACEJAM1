@@ -324,6 +324,32 @@ function cleanTrack(t, by) {
 
 function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 
+// A song failed to play (usually blocked from embedding). Try another upload of the
+// same song (up to 3 times), and only skip it if none works.
+function skipFailed(r, t) {
+  broadcast(r, JSON.stringify({ type: 'chat', system: true, text: `Skipped “${t ? t.title : 'a song'}” because it can’t be played here`, ts: Date.now() }));
+  if (r.index + 1 < r.queue.length) startTrack(r, r.index + 1); else stopAtEnd(r);
+  pushState(r);
+}
+function recoverFromError(r) {
+  const idx = r.index, t = r.queue[idx];
+  if (!t) return;
+  const tried = t.tried || [t.id];
+  r.playId += 1; // ignore the other listeners' identical error reports
+  const done = (alt) => {
+    if (r.index !== idx || r.queue[idx] !== t) return pushState(r); // room moved on meanwhile
+    if (!alt) return skipFailed(r, t);
+    r.queue[idx] = { ...alt, addedBy: t.addedBy, tried: [...tried, alt.id] };
+    broadcast(r, JSON.stringify({ type: 'chat', system: true, text: `“${t.title}” is blocked here, trying another version`, ts: Date.now() }));
+    startTrack(r, idx);
+    pushState(r);
+  };
+  if (tried.length >= 4 || !KEY) return done(null);
+  searchTracks(`${t.title} ${t.artist} audio`)
+    .then((list) => done(list.find((x) => !tried.includes(x.id)) || null))
+    .catch(() => done(null));
+}
+
 function handleJoin(ws, m) {
   if (ws.meta) return;
   const code = String(m.room || '').toUpperCase();
@@ -421,10 +447,7 @@ function handleMessage(ws, m) {
       // the room only advances once per track.
       if (m.playId !== r.playId || r.index === -1) return;
       if (!m.error && !r.playing) return;
-      if (m.error) {
-        const t = r.queue[r.index];
-        broadcast(r, JSON.stringify({ type: 'chat', system: true, text: `Skipped “${t ? t.title : 'a song'}” because it can’t be played here`, ts: Date.now() }));
-      }
+      if (m.error) return recoverFromError(r);
       if (r.index + 1 < r.queue.length) startTrack(r, r.index + 1); else stopAtEnd(r);
       return pushState(r);
     }
