@@ -28,3 +28,18 @@ Click "Start a room", then share the invite link (the pill at the top).
 - The key stays on the server, never in the browser.
 - Keep the player visible, ads may play, and don't download audio (YouTube terms).
 - Tests: `npm test`
+
+## Hosting it so friends in other countries can join (Render, free)
+1. Push this repo to GitHub (never commit `.env`).
+2. Go to https://render.com, sign in with GitHub, then New > **Blueprint** (or New > Web Service) and pick this repo. `render.yaml` sets everything up.
+3. When asked, set the `YOUTUBE_API_KEY` environment variable to your key.
+4. Wait for the deploy. Render gives you an address like `https://spacejam.onrender.com`.
+5. Open it, start a room, and send friends the invite link. HTTPS and WebSockets work automatically.
+
+Notes: the free plan sleeps after ~15 minutes without visitors (the first load then takes ~30 s) and rooms live in memory, so a restart clears them.
+
+## Panel
+Drag the left edge of the side panel to resize it, or press "Wider". The queue shows who added each song; anyone in the room can add, play or remove songs.
+
+## Songs that will not play
+Labels often block embedding of official videos. Search prefers auto-generated "Topic" audio uploads, which usually play. Set `REGION` in `.env` (default IN) to your country. If one is still blocked, remove it from the queue and pick another result.
