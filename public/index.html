@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpaceJam</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--pw:340px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;overflow:hidden;font-family:'Inter',sans-serif;color:#fff}
+
+#c{position:fixed;inset:0;cursor:grab;display:block}
+#c:active{cursor:grabbing}
+
+/* header */
+#hdr{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  display:none;
+  align-items:center;justify-content:space-between;
+  padding:.7rem 1.2rem;
+  background:rgba(0,0,0,0.5);
+  backdrop-filter:blur(16px);
+}
+.logo{font-size:.85rem;font-weight:500;letter-spacing:.05em;opacity:.7}
+.room-pill{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:100px;padding:4px 11px;font-size:.72rem;opacity:.8}
+.ldot{width:6px;height:6px;border-radius:50%;background:#1db954;animation:pd 2s infinite}
+@keyframes pd{0%,100%{opacity:1}50%{opacity:.4}}
+.avstack{display:flex}
+.av{width:24px;height:24px;border-radius:50%;border:2px solid #000;margin-left:-5px;display:flex;align-items:center;justify-content:center;font-size:.55rem;font-weight:700}
+.av:first-child{margin-left:0}
+#lcnt{font-size:.72rem;opacity:.6;margin-left:4px}
+
+/* info card bottom left */
+#info-card{
+  position:fixed;bottom:0;left:0;
+  width:220px;
+  background:rgba(0,0,0,.75);
+  padding:10px 14px 14px;
+  display:none;
+  z-index:90;
+}
+#info-label{font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;opacity:.5;margin-bottom:3px}
+#info-name{font-size:1rem;font-weight:500;margin-bottom:2px}
+#info-sub{font-size:.72rem;opacity:.5}
+
+/* panel toggle */
+#ptog{
+  position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:200;
+  background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.1);
+  border-right:none;border-radius:8px 0 0 8px;
+  padding:10px 7px;cursor:pointer;font-size:16px;opacity:.7;
+  backdrop-filter:blur(10px);transition:opacity .2s;display:none;
+}
+#ptog:hover{opacity:1}
+
+/* panel */
+#panel{
+  position:fixed;top:0;right:0;bottom:0;width:var(--pw);z-index:150;
+  background:rgba(0,0,0,.88);backdrop-filter:blur(30px);
+  border-left:1px solid rgba(255,255,255,.08);
+  display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;
+  transform:translateX(100%);transition:transform .3s ease;
+}
+#panel.open{transform:translateX(0)}
+
+/* now playing */
+.np{display:flex;flex-direction:column;align-items:center;padding:1.5rem 1.25rem 1.25rem;border-bottom:1px solid rgba(255,255,255,.07)}
+.tn{font-size:1rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;margin-bottom:4px;letter-spacing:-.01em}
+.ta{font-size:.8rem;text-align:center;opacity:.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;margin-bottom:1.1rem}
+
+/* progress */
+.prog-wrap{width:100%;margin-bottom:1.1rem}
+.pb{width:100%;height:3px;background:rgba(255,255,255,.12);border-radius:2px;cursor:pointer;margin-bottom:7px;position:relative}
+.pb:hover .pf::after{opacity:1}
+.pf{height:100%;border-radius:2px;background:linear-gradient(90deg,#5a7bfc,#b060ff);width:0;transition:width .5s linear;position:relative}
+.pf::after{content:'';position:absolute;right:-5px;top:50%;transform:translateY(-50%);width:10px;height:10px;border-radius:50%;background:#fff;opacity:0;transition:opacity .15s;pointer-events:none}
+.tl{display:flex;justify-content:space-between;font-size:.68rem;opacity:.35;font-variant-numeric:tabular-nums;width:100%}
+
+/* controls — 3 items perfectly centered, equal spacing */
+.ctrls{
+  display:flex;align-items:center;justify-content:center;
+  gap:0;width:100%;
+  margin-bottom:1.1rem;
+}
+.cb{background:none;border:none;color:rgba(255,255,255,.45);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:color .2s;padding:0;flex:1}
+.cb:hover{color:#fff}
+.cb.pl{
+  width:48px;height:48px;
+  background:#fff;border-radius:50%;color:#000;
+  flex:none;
+  transition:background .2s, transform .15s;
+}
+.cb.pl:hover{background:#e8e8e8;transform:scale(1.05)}
+.cb.pl:active{transform:scale(.97)}
+
+/* volume row */
+.vr{display:flex;align-items:center;gap:10px;width:100%}
+.vi{opacity:.3;flex-shrink:0}
+input[type=range].vs{flex:1;-webkit-appearance:none;height:3px;background:rgba(255,255,255,.12);border-radius:2px;outline:none;cursor:pointer}
+input[type=range].vs::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#fff;cursor:pointer;box-shadow:0 0 4px rgba(0,0,0,.4)}
+input[type=range].vs::-webkit-slider-thumb:hover{background:#ddd}
+
+/* panel sections */
+.ps{padding:.85rem 1rem;border-bottom:1px solid rgba(255,255,255,.07)}
+.sl{font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;opacity:.4;margin-bottom:.6rem}
+.sw{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:.4rem .8rem;transition:border-color .2s}
+.sw:focus-within{border-color:rgba(124,92,252,.6)}
+.si{opacity:.4;flex-shrink:0}
+.si2{flex:1;background:none;border:none;color:#fff;font-family:'Inter',sans-serif;font-size:.8rem;outline:none}
+.si2::placeholder{opacity:.35}
+#sr{display:none;margin-top:.5rem;max-height:170px;overflow-y:auto}
+#sr.v{display:block}
+#sr::-webkit-scrollbar{width:3px}
+#sr::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px}
+.sri{display:flex;align-items:center;gap:8px;padding:6px 7px;cursor:pointer;border-radius:7px;transition:background .15s}
+.sri:hover{background:rgba(255,255,255,.06)}
+.srt{width:32px;height:32px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:.9rem}
+.srt img{width:100%;height:100%;object-fit:cover}
+.sri-inf{flex:1;min-width:0}
+.sri-n{font-size:.78rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sri-a{font-size:.68rem;opacity:.45}
+.sra{background:none;border:none;color:rgba(255,255,255,.35);cursor:pointer;padding:4px;border-radius:50%;transition:all .2s}
+.sra:hover{color:#7c5cfc;background:rgba(124,92,252,.15)}
+.ql{flex:1;overflow-y:auto;padding:.3rem 0}
+.ql::-webkit-scrollbar{width:3px}
+.ql::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:2px}
+.qi{display:flex;align-items:center;gap:8px;padding:6px 1rem;cursor:pointer;border-radius:7px;margin:1px 5px;transition:background .15s}
+.qi:hover{background:rgba(255,255,255,.05)}
+.qi.ac{background:rgba(255,255,255,.08)}
+.qt{width:34px;height:34px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:1rem}
+.qt img{width:100%;height:100%;object-fit:cover}
+.qi-inf{flex:1;min-width:0}
+.qi-n{font-size:.78rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-a{font-size:.68rem;opacity:.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-d{font-size:.65rem;opacity:.35;font-variant-numeric:tabular-nums}
+.cm{max-height:120px;overflow-y:auto;margin-bottom:.5rem;display:flex;flex-direction:column;gap:4px}
+.cm::-webkit-scrollbar{width:3px}
+.cm::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:2px}
+.cmsg{font-size:.76rem;line-height:1.4}
+.cu{font-weight:600;margin-right:5px}
+.ct{opacity:.7}
+.cir{display:flex;gap:6px}
+.ci{flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:7px;padding:.4rem .65rem;color:#fff;font-family:'Inter',sans-serif;font-size:.76rem;outline:none;transition:border-color .2s}
+.ci:focus{border-color:rgba(124,92,252,.6)}
+.ci::placeholder{opacity:.35}
+.cs{background:#7c5cfc;border:none;border-radius:7px;padding:.4rem .65rem;color:#fff;cursor:pointer;display:flex;align-items:center;transition:background .2s}
+.cs:hover{background:#9270ff}
+
+/* connect */
+#conn{position:fixed;inset:0;z-index:300;background:#000;display:flex;align-items:center;justify-content:center}
+.cc{text-align:center;max-width:400px;padding:2rem}
+.cc h1{font-size:2.4rem;font-weight:600;letter-spacing:-.03em;margin-bottom:.6rem;background:linear-gradient(135deg,#7c5cfc,#00e5ff,#ff6eb4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.cc p{opacity:.5;font-size:.85rem;line-height:1.6;margin-bottom:1.8rem}
+.div{display:flex;align-items:center;gap:10px;margin:.7rem 0;opacity:.35;font-size:.7rem}
+.div::before,.div::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.15)}
+.bsec{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:rgba(255,255,255,.06);color:#fff;font-family:'Inter',sans-serif;font-size:.82rem;padding:.7rem 1.4rem;border:1px solid rgba(255,255,255,.1);border-radius:100px;cursor:pointer;transition:all .2s;width:100%}
+.bsec:hover{background:rgba(255,255,255,.1)}
+.rj{display:flex;gap:7px;margin-top:.7rem}
+.ri{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:.55rem .9rem;color:#fff;font-family:'Inter',sans-serif;font-size:.8rem;outline:none;transition:border-color .2s}
+.ri:focus{border-color:#7c5cfc}
+.ri::placeholder{opacity:.35}
+.bj{background:#7c5cfc;color:#fff;border:none;border-radius:9px;padding:.55rem 1rem;font-size:.8rem;font-weight:600;cursor:pointer;transition:background .2s}
+.bj:hover{background:#9270ff}
+
+/* hint */
+#hint{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.1);border-radius:100px;padding:5px 14px;font-size:.7rem;opacity:.6;pointer-events:none;white-space:nowrap;z-index:80;display:none;backdrop-filter:blur(8px)}
+
+/* tooltip */
+#tip{position:fixed;background:rgba(20,20,20,.9);border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:5px 10px;font-size:.72rem;pointer-events:none;display:none;z-index:200;backdrop-filter:blur(10px)}
+
+.toast{position:fixed;bottom:1.4rem;left:50%;transform:translateX(-50%) translateY(16px);background:rgba(30,30,30,.95);border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:8px 15px;font-size:.78rem;opacity:0;transition:all .3s;pointer-events:none;backdrop-filter:blur(16px);white-space:nowrap;z-index:999}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ── SpaceJam room additions ── */
+#ptog{transition:right .3s ease,opacity .2s}
+body.panel-open #ptog{right:min(var(--pw),calc(100vw - 44px))}
+#hdr{transition:right .3s ease}
+@media(min-width:701px){body.panel-open #hdr{right:var(--pw)}}
+button.room-pill{font-family:inherit;color:inherit;cursor:pointer}
+button.room-pill:hover{background:rgba(255,255,255,.12)}
+.ldot{display:inline-block}
+.player-box{width:100%;height:200px;background:#000;border-radius:12px;overflow:hidden;margin-bottom:1rem;flex-shrink:0;border:1px solid rgba(255,255,255,.08)}
+.player-box iframe{width:100%;height:100%;display:block;border:0}
+.blocked{width:100%;margin-bottom:.7rem;background:rgba(247,151,30,.12);border:1px solid rgba(247,151,30,.4);color:#ffd9a0;border-radius:9px;padding:.55rem .8rem;font-family:inherit;font-size:.76rem;cursor:pointer}
+.blocked:hover{background:rgba(247,151,30,.2)}
+.ql{min-height:120px}
+.qx{background:none;border:none;color:rgba(255,255,255,.3);cursor:pointer;font-size:1.05rem;line-height:1;padding:2px 7px;border-radius:5px}
+.qx:hover{color:#ff6eb4;background:rgba(255,255,255,.06)}
+.sr-msg{font-size:.76rem;opacity:.55;padding:6px 2px;line-height:1.5}
+.cmsg.sys{opacity:.45;font-style:italic}
+.fine{font-size:.7rem;opacity:.4;line-height:1.5;margin-top:1.2rem}
+.cerr{color:#ff7a8a;font-size:.78rem;min-height:1.1rem;margin-top:.7rem}
+.bsec.primary{background:#fff;color:#000;border:none;font-weight:600}
+.bsec.primary:hover{background:#e6e6e6}
+.nm{width:100%;margin-bottom:.8rem}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #7c5cfc;outline-offset:2px}
+@media(max-width:700px){:root{--pw:100vw}#hint{display:none!important}}
+@media(prefers-reduced-motion:reduce){#panel,#ptog,#hdr{transition:none}}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- JOIN -->
+<div id="conn">
+  <div class="cc">
+    <h1>SpaceJam</h1>
+    <p>Listen together, in sync. Everyone in the room hears the same song at the same moment.</p>
+    <input class="ri nm" id="nm" placeholder="Your name" maxlength="20" autocomplete="nickname" aria-label="Your name">
+    <button class="bsec primary" id="create-btn" onclick="createRoom()">Start a room</button>
+    <div class="div">or join a friend’s room</div>
+    <div class="rj">
+      <input class="ri" id="rci" placeholder="Room code" maxlength="12" autocapitalize="characters" aria-label="Room code">
+      <button class="bj" id="join-btn" onclick="joinRoom()">Join</button>
+    </div>
+    <div class="cerr" id="cerr" role="alert"></div>
+    <div class="fine">Songs play through YouTube’s own player, so the video stays visible in the side panel.</div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div id="hdr">
+  <div class="logo">⬡ SpaceJam</div>
+  <button class="room-pill" id="rl-wrap" onclick="copyInvite()" title="Copy invite link">
+    <span class="ldot" id="ldot"></span><span id="rl">Room</span><span style="opacity:.5">· copy invite link</span>
+  </button>
+  <div style="display:flex;align-items:center;gap:6px">
+    <div class="avstack" id="avs"></div>
+    <span id="lcnt"></span>
+  </div>
+</div>
+
+<!-- PANEL -->
+<button id="ptog" onclick="togglePanel()" aria-label="Show or hide the player">☰</button>
+<aside id="panel">
+  <div class="np">
+    <button class="blocked" id="blocked" onclick="unblock()" style="display:none">Your browser paused autoplay. Press here to hear the room.</button>
+    <div class="player-box"><div id="yt"></div></div>
+    <div class="tn" id="tn">Nothing playing</div>
+    <div class="ta" id="ta">Search a song, or click one in the galaxy</div>
+    <div class="prog-wrap">
+      <div class="pb" id="pb" onclick="seekTo(event)"><div class="pf" id="pf"></div></div>
+      <div class="tl"><span id="tc">0:00</span><span id="tt">0:00</span></div>
+    </div>
+    <div class="ctrls">
+      <button class="cb" onclick="prevTrack()" aria-label="Previous">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button class="cb pl" onclick="togglePlay()" aria-label="Play or pause">
+        <svg width="20" height="20" id="pi" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="cb" onclick="nextTrack()" aria-label="Next">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14 5.5 3.89L8 17.14V9.86zM16 6h2v12h-2z"/></svg>
+      </button>
+    </div>
+    <div class="vr">
+      <svg class="vi" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+      <input type="range" class="vs" id="vol" min="0" max="100" value="80" oninput="setVol(this.value)" aria-label="Your volume">
+    </div>
+  </div>
+  <div class="ps">
+    <div class="sl">Add a song</div>
+    <div class="sw">
+      <svg class="si" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <input class="si2" id="sq" placeholder="Search, then press Enter" onkeydown="if(event.key==='Enter')doSrch(this.value)" aria-label="Search for a song or paste a YouTube link">
+    </div>
+    <div id="sr"></div>
+  </div>
+  <div class="ps" style="flex-shrink:0"><div class="sl">Up next</div></div>
+  <div class="ql" id="ql"></div>
+  <div class="ps" style="margin-top:auto;border-top:1px solid rgba(255,255,255,.07);border-bottom:none">
+    <div class="sl">Room chat</div>
+    <div class="cm" id="cm"></div>
+    <div class="cir">
+      <input class="ci" id="ci" placeholder="Say something…" maxlength="300" onkeydown="if(event.key==='Enter')sendChat()" aria-label="Chat message">
+      <button class="cs" onclick="sendChat()" aria-label="Send"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+    </div>
+  </div>
+</aside>
+
+<!-- TOOLTIP -->
+<div id="tip"></div>
+
+<!-- HINT -->
+<div id="hint">Drag to explore · Scroll to zoom · Zoom in and click a song to play it for the room</div>
+
+<!-- INFO CARD -->
+<div id="info-card">
+  <div id="info-label">ARTIST</div>
+  <div id="info-name">—</div>
+  <div id="info-sub">—</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════
+   CANVAS + CAMERA (with 3D perspective)
+═══════════════════════════════════════ */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+const resize = () => { W = canvas.width = innerWidth; H = canvas.height = innerHeight; };
+resize(); addEventListener('resize', resize);
+
+// camera: pan (x,y), zoom (z), and tilt for 3D feel
+const cam = { x: 0, y: 0, z: 1, tiltX: 0, tiltY: 0 };
+const tgt = { x: 0, y: 0, z: 1, tiltX: 0, tiltY: 0 };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// 3D perspective: wz is depth layer (-1 back, +1 front)
+// Near nodes appear larger and shifted more with tilt
+const PERSP = 900; // focal length
+function w2s(wx, wy, wz = 0) {
+  // Apply tilt: depth offset shifts x/y slightly based on camera tilt
+  const tiltShiftX = wz * cam.tiltX * 60;
+  const tiltShiftY = wz * cam.tiltY * 40;
+  // Perspective scale: nodes closer (higher wz) appear bigger
+  const perspScale = 1 + wz * 0.18;
+  const sx = (wx + cam.x + tiltShiftX) * cam.z * perspScale + W / 2;
+  const sy = (wy + cam.y + tiltShiftY) * cam.z * perspScale + H / 2;
+  return { x: sx, y: sy, scale: perspScale };
+}
+function s2w(sx, sy) {
+  return { x: (sx - W / 2) / cam.z - cam.x, y: (sy - H / 2) / cam.z - cam.y };
+}
+
+// Track mouse for subtle tilt
+let mouseX = 0, mouseY = 0;
+addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+
+/* ═══════════════════════════════════════
+   WORLD DATA
+═══════════════════════════════════════ */
+// Stars with depth layers (0=close,1=far)
+const STARS = Array.from({ length: 500 }, () => ({
+  x: (Math.random() - .5) * 8000,
+  y: (Math.random() - .5) * 8000,
+  d: Math.random(), // depth 0-1
+  r: Math.random() * 1.3 + .2,
+  a: Math.random() * .8 + .15,
+  tw: Math.random() * Math.PI * 2,
+  ts: Math.random() * .02 + .004,
+}));
+
+// Genres — large glowing blobs, font size scales with importance
+// wz = depth offset (-1 behind, +1 in front) for 3D perspective
+const GENRES = [
+  { id:'pop',       label:'pop',        wx:-80,  wy:-120, wz: 0.4,  r:110, col:[230,80,200],  fsz:52, plays:9200 },
+  { id:'hiphop',    label:'hip-hop',    wx: 420, wy:-260, wz:-0.3,  r: 95, col:[247,151,30],  fsz:44, plays:7800 },
+  { id:'electronic',label:'electronic', wx: 480, wy: 220, wz: 0.6,  r:100, col:[0,220,255],   fsz:46, plays:8100 },
+  { id:'indierock', label:'indie rock', wx:-480, wy:-300, wz:-0.5,  r: 85, col:[255,110,80],  fsz:40, plays:6200 },
+  { id:'indiepop',  label:'indie pop',  wx: 200, wy: 400, wz: 0.2,  r: 90, col:[255,110,180], fsz:42, plays:7100 },
+  { id:'dreampop',  label:'dream pop',  wx:-200, wy: 380, wz:-0.7,  r: 80, col:[180,80,255],  fsz:38, plays:5800 },
+  { id:'rnb',       label:'r&b',        wx:-400, wy: 160, wz: 0.5,  r: 75, col:[124,92,252],  fsz:36, plays:5300 },
+  { id:'jazz',      label:'jazz',       wx:-360, wy:-480, wz:-0.2,  r: 65, col:[67,233,123],  fsz:32, plays:4100 },
+  { id:'synthwave', label:'synthwave',  wx: 350, wy:-480, wz: 0.8,  r: 60, col:[120,80,255],  fsz:30, plays:3800 },
+  { id:'ambient',   label:'ambient',    wx:-600, wy: 400, wz:-0.4,  r: 55, col:[150,220,200], fsz:28, plays:3200 },
+  { id:'classical', label:'classical',  wx: 650, wy: 420, wz: 0.1,  r: 50, col:[200,220,240], fsz:26, plays:2900 },
+  { id:'latin',     label:'latin',      wx: 100, wy:-480, wz:-0.6,  r: 60, col:[255,80,100],  fsz:30, plays:3600 },
+];
+
+// Artists — smaller glowing blobs with label
+const ARTISTS_RAW = [
+  // pop
+  { label:'Beyoncé',       genre:'pop',        plays:12000 },
+  { label:'The Weeknd',    genre:'pop',        plays:9500  },
+  { label:'Doja Cat',      genre:'pop',        plays:7200  },
+  { label:'Harry Styles',  genre:'pop',        plays:5800  },
+  { label:'Dua Lipa',      genre:'pop',        plays:6400  },
+  // hip-hop
+  { label:'Drake',         genre:'hiphop',     plays:11000 },
+  { label:'Kendrick',      genre:'hiphop',     plays:9800  },
+  { label:'Travis Scott',  genre:'hiphop',     plays:8200  },
+  { label:'J. Cole',       genre:'hiphop',     plays:6500  },
+  // electronic
+  { label:'Daft Punk',     genre:'electronic', plays:8800  },
+  { label:'Disclosure',    genre:'electronic', plays:5200  },
+  { label:'Four Tet',      genre:'electronic', plays:4600  },
+  { label:'Bonobo',        genre:'electronic', plays:4100  },
+  // indie rock
+  { label:'Arctic Monkeys',genre:'indierock',  plays:7600  },
+  { label:'Radiohead',     genre:'indierock',  plays:7200  },
+  { label:'Tame Impala',   genre:'indierock',  plays:8400  },
+  // indie pop
+  { label:'Beach House',   genre:'indiepop',   plays:6200  },
+  { label:'Bon Iver',      genre:'indiepop',   plays:5900  },
+  { label:'Phoebe Bridgers',genre:'indiepop',  plays:5100  },
+  // dream pop
+  { label:'Cocteau Twins', genre:'dreampop',   plays:4200  },
+  { label:'Still Woozy',   genre:'dreampop',   plays:3400  },
+  // r&b
+  { label:'SZA',           genre:'rnb',        plays:7900  },
+  { label:'Frank Ocean',   genre:'rnb',        plays:7200  },
+  { label:'Daniel Caesar', genre:'rnb',        plays:4800  },
+  // jazz
+  { label:'Miles Davis',   genre:'jazz',       plays:5200  },
+  { label:'Coltrane',      genre:'jazz',       plays:4800  },
+  { label:'Bill Evans',    genre:'jazz',       plays:3600  },
+  // synthwave
+  { label:'The Midnight',  genre:'synthwave',  plays:4500  },
+  { label:'Kavinsky',      genre:'synthwave',  plays:3200  },
+  // ambient
+  { label:'Brian Eno',     genre:'ambient',    plays:3800  },
+  { label:'Nils Frahm',    genre:'ambient',    plays:3100  },
+  // classical
+  { label:'Bach',          genre:'classical',  plays:3400  },
+  { label:'Beethoven',     genre:'classical',  plays:3100  },
+  // latin
+  { label:'Bad Bunny',     genre:'latin',      plays:9200  },
+  { label:'J Balvin',      genre:'latin',      plays:6100  },
+];
+
+// Place artists loosely scattered around genres
+const maxPlays = Math.max(...ARTISTS_RAW.map(a => a.plays));
+function placeArtists() {
+  const placed = [];
+  const genreMap = {};
+  GENRES.forEach(g => { genreMap[g.id] = { g, count: 0 }; });
+
+  ARTISTS_RAW.forEach((a, i) => {
+    const gm = genreMap[a.genre];
+    if (!gm) return;
+    const { g } = gm;
+    gm.count++;
+    const spread = g.r * 1.8 + 60;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = g.r * 0.9 + Math.random() * spread;
+    const r = 8 + (a.plays / maxPlays) * 32;
+    const fsz = 11 + (a.plays / maxPlays) * 18;
+    // wz varies slightly from parent genre for 3D scatter
+    const wz = g.wz + (Math.random() - 0.5) * 0.6;
+    placed.push({
+      ...a, r, fsz, wz,
+      wx: g.wx + Math.cos(angle) * dist,
+      wy: g.wy + Math.sin(angle) * dist,
+      col: g.col,
+      type: 'artist',
+      genreRef: g,
+    });
+  });
+  return placed;
+}
+
+const ARTISTS = placeArtists();
+
+// Songs (sub-nodes) — tiny dots that appear when zoomed in on an artist
+const SONGS_RAW = [
+  { label:'Blinding Lights',    artist:'The Weeknd' },
+  { label:'Starboy',            artist:'The Weeknd' },
+  { label:'God\'s Plan',        artist:'Drake' },
+  { label:'One Dance',          artist:'Drake' },
+  { label:'HUMBLE.',            artist:'Kendrick' },
+  { label:'Sicko Mode',         artist:'Travis Scott' },
+  { label:'Around the World',   artist:'Daft Punk' },
+  { label:'Get Lucky',          artist:'Daft Punk' },
+  { label:'Do I Wanna Know?',   artist:'Arctic Monkeys' },
+  { label:'Space Song',         artist:'Beach House' },
+  { label:'Nights',             artist:'Frank Ocean' },
+  { label:'Good Days',          artist:'SZA' },
+  { label:'Levitating',         artist:'Dua Lipa' },
+  { label:'Telepatia',          artist:'Bad Bunny' },
+];
+
+// Attach songs to artists, scatter around them
+const SONGS = SONGS_RAW.map(s => {
+  const artist = ARTISTS.find(a => a.label === s.artist);
+  if (!artist) return null;
+  const angle = Math.random() * Math.PI * 2;
+  const dist = artist.r + 25 + Math.random() * 50;
+  const wz = artist.wz + (Math.random() - 0.5) * 0.5;
+  return {
+    ...s, r: 7 + Math.random() * 5, fsz: 10, wz,
+    wx: artist.wx + Math.cos(angle) * dist,
+    wy: artist.wy + Math.sin(angle) * dist,
+    col: artist.col, artistRef: artist, type: 'song',
+  };
+}).filter(Boolean);
+
+/* ═══════════════════════════════════════
+   RENDER LOOP
+═══════════════════════════════════════ */
+let hovered = null;
+let frame = 0;
+
+function rgba(col, a) { return `rgba(${col[0]},${col[1]},${col[2]},${a})`; }
+
+function drawGlow(sx, sy, r, col, innerA, outerA, layers = 3) {
+  for (let i = layers; i >= 1; i--) {
+    const gr = r * (1 + i * 0.85);
+    const a = outerA / (i * i * 0.5 + 1);
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, gr);
+    g.addColorStop(0, rgba(col, innerA / layers));
+    g.addColorStop(0.4, rgba(col, a * 1.2));
+    g.addColorStop(1, rgba(col, 0));
+    ctx.beginPath();
+    ctx.arc(sx, sy, gr, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+}
+
+function drawLabel(sx, sy, text, fsz, col, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = `rgba(255,255,255,${Math.min(1, alpha * 1.2)})`;
+  ctx.font = `300 ${fsz}px 'Inter',sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = rgba(col, 0.9);
+  ctx.shadowBlur = fsz * 0.5;
+  ctx.fillText(text, sx, sy);
+  ctx.shadowBlur = 0;
+  ctx.restore();
+}
+
+// Draw a fine connection line between two screen points
+function drawLine(x1, y1, x2, y2, col, alpha, dashed = false) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, alpha)})`;
+  ctx.lineWidth = 0.4;
+  if (dashed) ctx.setLineDash([3, 6]);
+  else ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+  frame++;
+
+  // smooth camera + subtle tilt from mouse position
+  cam.x = lerp(cam.x, tgt.x, 0.1);
+  cam.y = lerp(cam.y, tgt.y, 0.1);
+  cam.z = lerp(cam.z, tgt.z, 0.1);
+  // tilt: mouse offset from center drives a gentle 3D lean
+  tgt.tiltX = ((mouseX / W) - 0.5) * 1.4;
+  tgt.tiltY = ((mouseY / H) - 0.5) * 1.0;
+  cam.tiltX = lerp(cam.tiltX, tgt.tiltX, 0.04);
+  cam.tiltY = lerp(cam.tiltY, tgt.tiltY, 0.04);
+
+  ctx.clearRect(0, 0, W, H);
+
+  // ── STARS (parallax by depth layer)
+  for (const s of STARS) {
+    s.tw += s.ts;
+    const alpha = s.a * (0.5 + 0.5 * Math.sin(s.tw));
+    const depthFactor = 0.25 + s.d * 0.75;
+    const px = s.x * cam.z * depthFactor + W / 2 + cam.x * cam.z * depthFactor;
+    const py = s.y * cam.z * depthFactor + H / 2 + cam.y * cam.z * depthFactor;
+    if (px < -4 || px > W + 4 || py < -4 || py > H + 4) continue;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(.15, s.r * Math.min(1, cam.z * 0.8)), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(210,220,255,${alpha})`;
+    ctx.fill();
+  }
+
+  // ── CONNECTION LINES: genre → artist (fade in as you zoom)
+  if (cam.z > 0.35) {
+    const lineAlpha = Math.min(0.22, (cam.z - 0.35) / 3);
+    for (const a of ARTISTS) {
+      const g = a.genreRef;
+      const gs = w2s(g.wx, g.wy, g.wz);
+      const as_ = w2s(a.wx, a.wy, a.wz);
+      drawLine(gs.x, gs.y, as_.x, as_.y, a.col, lineAlpha, false);
+    }
+  }
+
+  // ── CONNECTION LINES: artist → song (only when zoomed in)
+  if (cam.z > 1.0) {
+    const songLineAlpha = Math.min(0.18, (cam.z - 1.0) / 4);
+    for (const s of SONGS) {
+      const ar = s.artistRef;
+      const as_ = w2s(ar.wx, ar.wy, ar.wz);
+      const ss = w2s(s.wx, s.wy, s.wz);
+      drawLine(as_.x, as_.y, ss.x, ss.y, s.col, songLineAlpha, true);
+    }
+  }
+
+  // ── GENRE BLOBS
+  for (const g of GENRES) {
+    const { x: sx, y: sy, scale: ps } = w2s(g.wx, g.wy, g.wz);
+    if (sx < -400 || sx > W + 400 || sy < -400 || sy > H + 400) continue;
+
+    const scaledR = g.r * cam.z * ps;
+    const pulse = 1 + 0.025 * Math.sin(frame * 0.013 + g.wx * 0.004);
+    const isH = hovered === g;
+
+    drawGlow(sx, sy, scaledR * pulse, g.col,
+      isH ? 0.72 : 0.55, isH ? 0.22 : 0.14, 4);
+
+    const core = ctx.createRadialGradient(sx, sy, 0, sx, sy, scaledR * 0.5 * pulse);
+    core.addColorStop(0, `rgba(255,255,255,${isH ? 0.92 : 0.78})`);
+    core.addColorStop(0.5, rgba(g.col, 0.6));
+    core.addColorStop(1, rgba(g.col, 0));
+    ctx.beginPath();
+    ctx.arc(sx, sy, scaledR * 0.5 * pulse, 0, Math.PI * 2);
+    ctx.fillStyle = core;
+    ctx.fill();
+
+    const lfsz = Math.max(10, Math.min(g.fsz * 1.4, g.fsz * cam.z * 0.9 * ps));
+    const lalpha = Math.min(1, 0.3 + cam.z * 0.7);
+    drawLabel(sx, sy + scaledR * 0.8 + lfsz * 0.8, g.label, lfsz, g.col, lalpha);
+  }
+
+  // ── ARTIST NODES
+  if (cam.z >= 0.28) {
+    for (const a of ARTISTS) {
+      const { x: sx, y: sy, scale: ps } = w2s(a.wx, a.wy, a.wz);
+      if (sx < -150 || sx > W + 150 || sy < -150 || sy > H + 150) continue;
+
+      const alpha = Math.min(1, (cam.z - 0.28) / 0.45);
+      const scaledR = a.r * cam.z * ps;
+      const isH = hovered === a;
+      const pulse = 1 + (isH ? 0.14 : 0.04) * Math.sin(frame * 0.02 + a.wx * 0.01);
+
+      ctx.globalAlpha = alpha;
+      drawGlow(sx, sy, scaledR * pulse, a.col, isH ? 0.85 : 0.65, isH ? 0.3 : 0.18, 3);
+
+      const core = ctx.createRadialGradient(sx, sy, 0, sx, sy, scaledR * 0.65 * pulse);
+      core.addColorStop(0, `rgba(255,255,255,${isH ? 0.96 : 0.86})`);
+      core.addColorStop(0.55, rgba(a.col, 0.7));
+      core.addColorStop(1, rgba(a.col, 0));
+      ctx.beginPath();
+      ctx.arc(sx, sy, scaledR * 0.65 * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = core; ctx.fill();
+
+      const lfsz = Math.max(9, Math.min(a.fsz * 1.2, a.fsz * cam.z * ps));
+      const la = Math.min(1, (cam.z - 0.28) / 0.55);
+      ctx.globalAlpha = alpha * la;
+      drawLabel(sx, sy + scaledR * 0.72 + lfsz * 0.75, a.label, lfsz, a.col, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // ── SONG NODES (visible from zoom 0.8+, fully interactive)
+  if (cam.z > 0.8) {
+    for (const s of SONGS) {
+      const { x: sx, y: sy, scale: ps } = w2s(s.wx, s.wy, s.wz);
+      if (sx < -80 || sx > W + 80 || sy < -80 || sy > H + 80) continue;
+
+      const alpha = Math.min(1, (cam.z - 0.8) / 0.7);
+      const scaledR = s.r * cam.z * ps;
+      const isH = hovered === s;
+      const pulse = 1 + (isH ? 0.2 : 0.06) * Math.sin(frame * 0.025 + s.wx * 0.02);
+
+      ctx.globalAlpha = alpha;
+
+      // larger glow on hover
+      drawGlow(sx, sy, scaledR * pulse, s.col,
+        isH ? 0.9 : 0.6, isH ? 0.35 : 0.15, isH ? 3 : 2);
+
+      // solid bright core
+      const core = ctx.createRadialGradient(sx, sy, 0, sx, sy, scaledR * 0.8 * pulse);
+      core.addColorStop(0, `rgba(255,255,255,${isH ? 1.0 : 0.9})`);
+      core.addColorStop(0.4, rgba(s.col, 0.8));
+      core.addColorStop(1, rgba(s.col, 0));
+      ctx.beginPath();
+      ctx.arc(sx, sy, scaledR * 0.8 * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = core; ctx.fill();
+
+      // ring on hover
+      if (isH) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, scaledR * 1.6, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(s.col, 0.5);
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+
+      // label fades in a bit earlier than before
+      const lfsz2 = Math.max(8, Math.min(12, s.fsz * cam.z * ps * 0.7));
+      const la2 = Math.min(1, (cam.z - 0.9) / 0.5);
+      ctx.globalAlpha = alpha * la2;
+      drawLabel(sx, sy + scaledR * 0.9 + lfsz2 * 0.9, s.label, lfsz2, s.col, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+draw();
+
+/* ═══════════════════════════════════════
+   MOUSE / TOUCH INPUT
+═══════════════════════════════════════ */
+let drag = false, lm = { x: 0, y: 0 }, didDrag = false;
+
+canvas.addEventListener('mousedown', e => { drag = true; didDrag = false; lm = { x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; });
+addEventListener('mouseup', () => { drag = false; canvas.style.cursor = 'grab'; });
+addEventListener('mousemove', e => {
+  if (drag) {
+    const dx = e.clientX - lm.x, dy = e.clientY - lm.y;
+    if (Math.hypot(dx, dy) > 3) didDrag = true;
+    tgt.x += dx / cam.z;
+    tgt.y += dy / cam.z;
+    lm = { x: e.clientX, y: e.clientY };
+  } else {
+    doHover(e.clientX, e.clientY);
+    moveTip(e.clientX, e.clientY);
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.09 : 0.92;
+  const nz = Math.max(0.12, Math.min(6, tgt.z * factor));
+  const { x: wx, y: wy } = s2w(e.clientX, e.clientY);
+  tgt.x = (e.clientX - W / 2) / nz - wx;
+  tgt.y = (e.clientY - H / 2) / nz - wy;
+  tgt.z = nz;
+}, { passive: false });
+
+// Touch
+let ltd = null;
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) { drag = true; lm = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }
+  else if (e.touches.length === 2) { drag = false; ltd = hypot2(e.touches); }
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 1 && drag) {
+    tgt.x += (e.touches[0].clientX - lm.x) / cam.z;
+    tgt.y += (e.touches[0].clientY - lm.y) / cam.z;
+    lm = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  } else if (e.touches.length === 2 && ltd) {
+    const nd = hypot2(e.touches);
+    const factor = nd / ltd;
+    const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    const my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    const nz = Math.max(0.12, Math.min(6, tgt.z * factor));
+    const { x: wx, y: wy } = s2w(mx, my);
+    tgt.x = (mx - W / 2) / nz - wx;
+    tgt.y = (my - H / 2) / nz - wy;
+    tgt.z = nz;
+    ltd = nd;
+  }
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => { drag = false; ltd = null; });
+
+function hypot2(touches) {
+  return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+}
+
+// Hit-test a node using its projected screen position
+function hitTest(node, mx, my, extraRadius = 0) {
+  const { x: sx, y: sy, scale: ps } = w2s(node.wx, node.wy, node.wz || 0);
+  const scaledR = (node.r + extraRadius) * cam.z * ps;
+  return Math.hypot(mx - sx, my - sy) < scaledR;
+}
+
+canvas.addEventListener('click', e => {
+  if (didDrag) { didDrag = false; return; }
+  // songs first (smallest, on top)
+  if (cam.z > 0.8) {
+    for (const s of SONGS) {
+      if (hitTest(s, e.clientX, e.clientY, 14)) {
+        flyTo(s.wx, s.wy, Math.max(cam.z, 2.5));
+        showInfo('SONG', s.label, s.artist || s.artistRef?.label || '');
+        showToast(`♪  ${s.label}`);
+        playSongNode(s);
+        return;
+      }
+    }
+  }
+  // artists
+  if (cam.z > 0.28) {
+    for (const a of ARTISTS) {
+      if (hitTest(a, e.clientX, e.clientY, 10)) {
+        flyTo(a.wx, a.wy, Math.max(cam.z, 1.8));
+        showInfo('ARTIST', a.label, `${a.genre} · ${(a.plays / 1000).toFixed(1)}k plays`);
+        return;
+      }
+    }
+  }
+  // genres
+  for (const g of GENRES) {
+    if (hitTest(g, e.clientX, e.clientY, 16)) {
+      flyTo(g.wx, g.wy, Math.max(cam.z, 1.1));
+      showInfo('GENRE', g.label, `${(g.plays / 1000).toFixed(1)}k plays`);
+      return;
+    }
+  }
+});
+
+function flyTo(wx, wy, z) {
+  tgt.z = z;
+  tgt.x = -wx;
+  tgt.y = -wy;
+}
+
+// Hover detection — same order: songs > artists > genres
+function doHover(mx, my) {
+  hovered = null;
+  if (cam.z > 0.8) {
+    for (const s of SONGS) {
+      if (hitTest(s, mx, my, 12)) { hovered = s; return; }
+    }
+  }
+  if (cam.z > 0.28) {
+    for (const a of ARTISTS) {
+      if (hitTest(a, mx, my, 8)) { hovered = a; return; }
+    }
+  }
+  for (const g of GENRES) {
+    if (hitTest(g, mx, my, 14)) { hovered = g; return; }
+  }
+}
+
+// Tooltip
+const tipEl = document.getElementById('tip');
+function moveTip(mx, my) {
+  if (hovered) {
+    tipEl.style.display = 'block';
+    tipEl.style.left = (mx + 14) + 'px';
+    tipEl.style.top = (my - 24) + 'px';
+    tipEl.textContent = hovered.type === 'song' ? `♪ ${hovered.label} · click to play` : hovered.label;
+    canvas.style.cursor = 'pointer';
+  } else {
+    tipEl.style.display = 'none';
+    canvas.style.cursor = drag ? 'grabbing' : 'grab';
+  }
+}
+
+// Info card bottom-left
+function showInfo(label, name, sub) {
+  const el = document.getElementById('info-card');
+  document.getElementById('info-label').textContent = label;
+  document.getElementById('info-name').textContent = name;
+  document.getElementById('info-sub').textContent = sub;
+  el.style.display = 'block';
+}
+
+/* ═══════════════════════════════════════
+   ROOM + YOUTUBE PLAYER + SYNC
+   The server owns the playback clock (which song, and where in it).
+   Every browser plays the song through YouTube's embedded player and
+   keeps itself within ~1.5 s of that clock.
+═══════════════════════════════════════ */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmt = (ms) => {
+  if (!ms || ms < 0) return '0:00';
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } },
+};
+
+let ws = null, booted = false, leaving = false, retryMs = 1000;
+let me = null, members = [];
+let roomCode = '', myName = '';
+let clockOffset = 0, bestRtt = Infinity, clockReady = false;
+let st = { queue: [], index: -1, playing: false, ended: false, pos: 0, ts: 0, playId: 0 };
+let yt = null, ytReady = false, loadedKey = '', loadedPlayId = 0;
+let lastResults = [];
+let panelOpen = false;
+let searchOn = true;
+const songCache = new Map();
+
+const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+
+/* ── Join screen ── */
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const genCode = () => 'COSM-' + Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+const normCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
+const cerr = (msg) => { $('cerr').textContent = msg || ''; };
+function setJoinBusy(busy) { $('create-btn').disabled = busy; $('join-btn').disabled = busy; }
+
+function readName() {
+  const n = $('nm').value.replace(/\s+/g, ' ').trim();
+  if (!n) { cerr('Enter a name so your friends know who you are.'); $('nm').focus(); return null; }
+  store.set('sj_name', n);
+  return n;
+}
+function createRoom() { const n = readName(); if (n) enter(genCode(), n); }
+function joinRoom() {
+  const n = readName(); if (!n) return;
+  const c = normCode($('rci').value);
+  if (c.length < 3) { cerr('Enter the room code your friend sent you.'); $('rci').focus(); return; }
+  enter(c, n);
+}
+function enter(code, name) {
+  roomCode = code; myName = name; leaving = false; cerr(''); setJoinBusy(true);
+  connect();
+}
+
+/* ── WebSocket ── */
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => { retryMs = 1000; send({ type: 'join', room: roomCode, name: myName }); syncClock(); setLive(true); };
+  ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch (_) { return; } onMessage(m); };
+  ws.onclose = () => {
+    setLive(false);
+    if (leaving) return;
+    if (!booted) { cerr('Couldn’t reach the server. Check that it is running.'); setJoinBusy(false); return; }
+    setTimeout(connect, retryMs);
+    retryMs = Math.min(retryMs * 2, 8000);
+  };
+}
+function setLive(on) {
+  $('ldot').style.background = on ? '#1db954' : '#f7971e';
+  $('rl-wrap').title = on ? 'Copy invite link' : 'Reconnecting…';
+}
+
+function onMessage(m) {
+  switch (m.type) {
+    case 'welcome':
+      me = m.you; members = m.members; renderMembers();
+      $('cm').innerHTML = '';
+      (m.chat || []).forEach((c) => addMsg(c.name, c.text, c.color));
+      if (!booted) boot();
+      break;
+    case 'members': members = m.members; renderMembers(); break;
+    case 'state': st = m; renderQueue(); renderNowPlaying(); applyPlayback(); break;
+    case 'chat': addMsg(m.name, m.text, m.color, m.system); break;
+    case 'pong': onPong(m); break;
+    case 'error':
+      if (!booted) { leaving = true; cerr(m.message); setJoinBusy(false); } else showToast(m.message);
+      break;
+    default:
+  }
+}
+
+/* ── Clock sync (so "now" means the same thing on every computer) ── */
+function syncClock() {
+  bestRtt = Infinity;
+  for (let i = 0; i < 5; i++) setTimeout(() => send({ type: 'ping', t0: Date.now() }), i * 250);
+}
+function onPong(m) {
+  const t1 = Date.now(), rtt = t1 - m.t0;
+  if (rtt < bestRtt) { bestRtt = rtt; clockOffset = m.ts + rtt / 2 - t1; }
+  if (!clockReady) { clockReady = true; applyPlayback(); }
+}
+setInterval(() => { if (ws && ws.readyState === 1) syncClock(); }, 60000);
+const serverNow = () => Date.now() + clockOffset;
+const expectedPos = () => (st.playing ? st.pos + (serverNow() - st.ts) : st.pos);
+
+/* ── YouTube player ── */
+function loadYT() {
+  window.onYouTubeIframeAPIReady = initPlayer;
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => showToast('Couldn’t load the YouTube player. Check your connection or ad blocker.');
+  document.head.appendChild(s);
+}
+function initPlayer() {
+  yt = new YT.Player('yt', {
+    width: '100%', height: '100%',
+    playerVars: { controls: 0, disablekb: 1, fs: 0, playsinline: 1, rel: 0, iv_load_policy: 3, origin: location.origin },
+    events: { onReady, onStateChange, onError },
+  });
+}
+function onReady() {
+  ytReady = true;
+  yt.setVolume(Number($('vol').value));
+  applyPlayback();
+}
+function onStateChange(e) {
+  const S = YT.PlayerState;
+  if (e.data === S.PLAYING) { clearTimeout(autoplayTimer); showBlocked(false); }
+  if (e.data === S.ENDED && st.playing && loadedKey) send({ type: 'ended', playId: loadedPlayId });
+}
+function onError(e) {
+  if (!loadedKey) return;
+  showToast('The owner of that video blocks playback outside YouTube. Try another version.');
+  send({ type: 'ended', playId: loadedPlayId, error: e.data });
+}
+
+let autoplayTimer;
+function watchAutoplay() {
+  clearTimeout(autoplayTimer);
+  autoplayTimer = setTimeout(() => {
+    if (!st.playing || !ytReady) return;
+    const ps = yt.getPlayerState();
+    if (ps !== YT.PlayerState.PLAYING && ps !== YT.PlayerState.BUFFERING) showBlocked(true);
+  }, 3000);
+}
+function showBlocked(on) { $('blocked').style.display = on ? 'block' : 'none'; }
+function unblock() {
+  showBlocked(false);
+  if (ytReady) { yt.playVideo(); setTimeout(applyPlayback, 600); }
+}
+
+/* Make this browser's player match the room's state. Safe to call often. */
+function applyPlayback() {
+  if (!ytReady || !clockReady) return;
+  const S = YT.PlayerState;
+  const cur = st.queue[st.index];
+  if (!cur) { if (loadedKey) { yt.stopVideo(); loadedKey = ''; } return; }
+  const key = st.playId + ':' + cur.id;
+  const want = Math.max(0, expectedPos()) / 1000;
+  if (key !== loadedKey) {
+    loadedKey = key; loadedPlayId = st.playId;
+    if (st.playing) { yt.loadVideoById({ videoId: cur.id, startSeconds: want }); watchAutoplay(); }
+    else yt.cueVideoById({ videoId: cur.id, startSeconds: want });
+    return;
+  }
+  const ps = yt.getPlayerState();
+  if (ps === S.ENDED) return;
+  if (st.playing) {
+    if (ps !== S.PLAYING && ps !== S.BUFFERING) { yt.playVideo(); watchAutoplay(); }
+    if (ps === S.PLAYING && Math.abs(yt.getCurrentTime() - want) > 1.5) yt.seekTo(want, true);
+  } else {
+    if (ps === S.PLAYING || ps === S.BUFFERING) yt.pauseVideo();
+    if (Math.abs(yt.getCurrentTime() - want) > 0.6) { yt.seekTo(want, true); yt.pauseVideo(); }
+  }
+}
+setInterval(applyPlayback, 2000);
+
+/* ── Controls (every control goes through the server so the whole room follows) ── */
+const togglePlay = () => send({ type: 'toggle' });
+const nextTrack = () => send({ type: 'next' });
+const prevTrack = () => send({ type: 'prev' });
+function curDuration() {
+  const cur = st.queue[st.index];
+  let d = 0;
+  if (ytReady && loadedKey && yt.getDuration) d = (yt.getDuration() || 0) * 1000;
+  return d || (cur && cur.duration) || 0;
+}
+function seekTo(e) {
+  const d = curDuration(); if (!d) return;
+  const r = $('pb').getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  send({ type: 'seek', pos: Math.floor(f * d) });
+}
+function setVol(v) { store.set('sj_vol', v); if (ytReady) yt.setVolume(Number(v)); }
+
+/* ── Rendering ── */
+const PLAY_ICON = '<path d="M8 5v14l11-7z"/>';
+const PAUSE_ICON = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+
+function renderNowPlaying() {
+  const cur = st.queue[st.index];
+  $('tn').textContent = cur ? cur.title : 'Nothing playing';
+  $('ta').textContent = cur ? cur.artist : 'Search a song, or click one in the galaxy';
+  $('pi').innerHTML = st.playing ? PAUSE_ICON : PLAY_ICON;
+  document.title = cur ? `${cur.title} · SpaceJam` : 'SpaceJam';
+}
+function updateProgress() {
+  if (!booted) return;
+  const d = curDuration();
+  let p = st.index === -1 ? 0 : Math.max(0, expectedPos());
+  if (d) p = Math.min(p, d);
+  $('pf').style.width = (d ? (p / d) * 100 : 0) + '%';
+  $('tc').textContent = fmt(p);
+  $('tt').textContent = fmt(d);
+}
+setInterval(updateProgress, 250);
+
+function renderQueue() {
+  const el = $('ql');
+  if (!st.queue.length) {
+    el.innerHTML = '<div style="padding:.8rem 1rem;font-size:.74rem;opacity:.4">The queue is empty. Add a song above.</div>';
+    return;
+  }
+  el.innerHTML = st.queue.map((t, i) => `
+    <div class="qi${i === st.index ? ' ac' : ''}" data-i="${i}" title="${esc('Added by ' + (t.addedBy || 'someone'))}">
+      <div class="qt">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy">` : '<span>♪</span>'}</div>
+      <div class="qi-inf"><div class="qi-n">${esc(t.title)}</div><div class="qi-a">${esc(t.artist)}</div></div>
+      <div class="qi-d">${t.duration ? fmt(t.duration) : ''}</div>
+      <button class="qx" data-x="${i}" aria-label="Remove from queue">×</button>
+    </div>`).join('');
+}
+$('ql').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-x]');
+  if (x) { send({ type: 'remove', index: Number(x.dataset.x) }); return; }
+  const row = e.target.closest('[data-i]');
+  if (row) send({ type: 'play', index: Number(row.dataset.i) });
+});
+
+const inkFor = (hex) => {
+  const n = parseInt(String(hex).slice(1), 16) || 0;
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? '#0b0b14' : '#ffffff';
+};
+function renderMembers() {
+  $('avs').innerHTML = members.map((l) =>
+    `<div class="av" style="background:${esc(l.color)};color:${inkFor(l.color)}" title="${esc(l.name)}">${esc((l.name[0] || '?').toUpperCase())}</div>`).join('');
+  $('lcnt').textContent = members.length + ' listening';
+}
+
+/* ── Search ── */
+const LINK_RE = /(?:youtu\.be\/|youtube\.com\/)/i;
+async function doSrch(q) {
+  q = q.trim(); if (!q) return;
+  const el = $('sr'); el.classList.add('v');
+  const isLink = LINK_RE.test(q);
+  if (!isLink && !searchOn) {
+    el.innerHTML = '<div class="sr-msg">Search isn’t set up on this server. Paste a YouTube link instead.</div>';
+    return;
+  }
+  el.innerHTML = '<div class="sr-msg">Searching…</div>';
+  try {
+    const r = await fetch((isLink ? '/api/resolve?url=' : '/api/search?q=') + encodeURIComponent(q));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Search failed. Try again.');
+    lastResults = d.results || [];
+    renderSR();
+  } catch (e) {
+    el.innerHTML = `<div class="sr-msg">${esc(e.message)}</div>`;
+  }
+}
+function renderSR() {
+  const el = $('sr');
+  if (!lastResults.length) { el.innerHTML = '<div class="sr-msg">No playable results. Try different words.</div>'; return; }
+  el.innerHTML = lastResults.map((t, i) => `
+    <div class="sri" data-r="${i}">
+      <div class="srt">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy">` : '<span>♪</span>'}</div>
+      <div class="sri-inf"><div class="sri-n">${esc(t.title)}</div><div class="sri-a">${esc(t.artist)}${t.duration ? ' · ' + fmt(t.duration) : ''}</div></div>
+      <button class="sra" tabindex="-1" aria-label="Add to queue"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg></button>
+    </div>`).join('');
+}
+$('sr').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-r]');
+  if (!row) return;
+  const t = lastResults[Number(row.dataset.r)];
+  if (!t) return;
+  send({ type: 'add', track: t });
+  showToast('Added “' + t.title + '”');
+  $('sr').classList.remove('v');
+  $('sq').value = '';
+});
+
+/* A song node in the galaxy: find it on YouTube and play it for everyone. */
+async function playSongNode(s) {
+  if (!booted) return;
+  const artist = s.artist || (s.artistRef && s.artistRef.label) || '';
+  const q = `${s.label} ${artist}`.trim();
+  try {
+    let t = songCache.get(q);
+    if (!t) {
+      if (!searchOn) { showToast('Song search needs a YouTube API key. You can paste a link instead.'); return; }
+      const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Search failed. Try again.');
+      t = (d.results || [])[0];
+      if (!t) { showToast('No playable result for “' + s.label + '”'); return; }
+      songCache.set(q, t);
+    }
+    send({ type: 'add', track: t, playNow: true });
+  } catch (e) { showToast(e.message); }
+}
+
+/* ── Chat ── */
+function sendChat() {
+  const el = $('ci'); const text = el.value.trim();
+  if (!text) return;
+  el.value = '';
+  send({ type: 'chat', text });
+}
+function addMsg(user, text, color, system) {
+  const el = $('cm');
+  const d = document.createElement('div');
+  d.className = 'cmsg' + (system ? ' sys' : '');
+  if (system) d.textContent = text;
+  else {
+    const a = document.createElement('span'); a.className = 'cu'; a.style.color = color || '#fff'; a.textContent = user;
+    const b = document.createElement('span'); b.className = 'ct'; b.textContent = text;
+    d.append(a, b);
+  }
+  el.appendChild(d);
+  while (el.children.length > 100) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ── Shell ── */
+function boot() {
+  booted = true;
+  $('conn').style.display = 'none';
+  $('hdr').style.display = 'flex';
+  $('ptog').style.display = 'block';
+  $('hint').style.display = 'block';
+  $('rl').textContent = 'Room ' + roomCode;
+  try { history.replaceState(null, '', '/?room=' + encodeURIComponent(roomCode)); } catch (_) { /* ignore */ }
+  fetch('/api/config').then((r) => r.json()).then((c) => {
+    searchOn = !!c.search;
+    if (!searchOn) $('sq').placeholder = 'Paste a YouTube link, then press Enter';
+  }).catch(() => {});
+  loadYT();
+  setTimeout(() => { if (!panelOpen) togglePanel(); }, 300);
+}
+function togglePanel() {
+  panelOpen = !panelOpen;
+  $('panel').classList.toggle('open', panelOpen);
+  document.body.classList.toggle('panel-open', panelOpen);
+  $('ptog').textContent = panelOpen ? '✕' : '☰';
+}
+function copyInvite() {
+  const url = location.origin + '/?room=' + encodeURIComponent(roomCode);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => showToast('Invite link copied'), () => showToast(url));
+  } else showToast(url);
+}
+
+let toastTmr;
+function showToast(m) {
+  const t = $('toast'); t.textContent = m; t.classList.add('on');
+  clearTimeout(toastTmr); toastTmr = setTimeout(() => t.classList.remove('on'), 3200);
+}
+
+addEventListener('keydown', (e) => {
+  const tag = e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') return;
+  if (!booted) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'ArrowRight') nextTrack();
+  if (e.code === 'ArrowLeft') prevTrack();
+  if (e.key === 'Escape' && panelOpen) togglePanel();
+});
+
+(function init() {
+  $('nm').value = store.get('sj_name') || '';
+  const q = new URLSearchParams(location.search).get('room');
+  if (q) $('rci').value = normCode(q);
+  const vol = store.get('sj_vol'); if (vol !== null) $('vol').value = vol;
+  ['nm', 'rci'].forEach((id) => $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') (normCode($('rci').value) ? joinRoom : createRoom)();
+  }));
+})();
+</script>
+</body>
+</html>
