@@ -105,9 +105,11 @@ async function ytFetch(endpoint, params) {
   return body;
 }
 
+const REGION = (process.env.REGION || 'IN').toUpperCase().slice(0, 2); // country whose blocks we avoid
+
 async function searchTracks(q) {
   const run = (extra) => ytFetch('search', {
-    part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: '10', q, ...extra,
+    part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', regionCode: REGION, maxResults: '15', q, ...extra,
   });
   let data = await run({ videoCategoryId: '10' }); // 10 = Music
   if (!data.items || !data.items.length) data = await run({});
@@ -121,7 +123,10 @@ async function searchTracks(q) {
     const v = byId.get(id);
     if (!id || !v) continue;
     if (v.status && v.status.embeddable === false) continue;
+    const rr = v.contentDetails && v.contentDetails.regionRestriction;
+    if (rr && ((rr.blocked && rr.blocked.includes(REGION)) || (rr.allowed && !rr.allowed.includes(REGION)))) continue;
     out.push({
+      topic: / - Topic$/.test(item.snippet.channelTitle || ''),
       id,
       title: decodeEntities(item.snippet.title).slice(0, 200),
       artist: decodeEntities(item.snippet.channelTitle || '').replace(/ - Topic$/, '').slice(0, 100),
@@ -129,7 +134,9 @@ async function searchTracks(q) {
       duration: parseIsoDuration(v.contentDetails && v.contentDetails.duration),
     });
   }
-  return out;
+  // "Topic" channels are auto-generated audio uploads; labels rarely block embedding them
+  out.sort((a, b) => Number(b.topic) - Number(a.topic));
+  return out.slice(0, 10).map(({ topic, ...t }) => t);
 }
 
 const URL_RE = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/;

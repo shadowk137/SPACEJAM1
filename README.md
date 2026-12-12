@@ -40,3 +40,6 @@ Notes: the free plan sleeps after ~15 minutes without visitors (the first load t
 
 ## Panel
 Drag the left edge of the side panel to resize it, or press "Wider". The queue shows who added each song; anyone in the room can add, play or remove songs.
+
+## Songs that will not play
+Labels often block embedding of official videos. Search prefers auto-generated "Topic" audio uploads, which usually play. Set `REGION` in `.env` (default IN) to your country. If one is still blocked, remove it from the queue and pick another result.
