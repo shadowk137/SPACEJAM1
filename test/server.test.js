@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const os = require('node:os');
+const fs = require('node:fs');
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sj-test-'));
 const WebSocket = require('ws');
 
 let mock, mockPort, mockCalls, proc, base, wsBase;
@@ -52,6 +55,7 @@ function startServer(extraEnv) {
         PORT: '0', HOST: '127.0.0.1', YOUTUBE_API_KEY: 'test-key',
         YT_API_BASE: `http://127.0.0.1:${mockPort}/youtube/v3`,
         YT_OEMBED_BASE: `http://127.0.0.1:${mockPort}/oembed`,
+        DATA_DIR: DATA, SEED_ON_START: '0', UPLOAD_MAX_MB: '1',
         ...extraEnv,
       },
     });
@@ -73,7 +77,7 @@ before(async () => {
   base = `http://127.0.0.1:${s.port}`;
   wsBase = `ws://127.0.0.1:${s.port}/ws`;
 });
-after(() => { proc && proc.kill(); mock && mock.close(); });
+after(() => { proc && proc.kill(); mock && mock.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
 
 /* A tiny WebSocket client that remembers every message it has seen. */
 function client(name, room) {
@@ -443,7 +447,7 @@ test('pasted links resolve without searching', async () => {
 });
 
 test('config reports whether search is available', async () => {
-  assert.deepEqual(await (await fetch(`${base}/api/config`)).json(), { search: true });
+  assert.equal((await (await fetch(`${base}/api/config`)).json()).search, true);
 });
 
 test('static files are served, and path traversal is not', async () => {
@@ -465,7 +469,7 @@ test('without an API key, search is off but links still work', async () => {
   const s = await startServer({ YOUTUBE_API_KEY: '' });
   try {
     const b = `http://127.0.0.1:${s.port}`;
-    assert.deepEqual(await (await fetch(`${b}/api/config`)).json(), { search: false });
+    assert.equal((await (await fetch(`${b}/api/config`)).json()).search, false);
     const r = await fetch(`${b}/api/search?q=x`);
     assert.equal(r.status, 503);
     const ok = await fetch(`${b}/api/resolve?url=${encodeURIComponent('https://youtu.be/AAAAAAAAAAA')}`);
@@ -486,7 +490,7 @@ test('the room keeps a galaxy of every song added, with play counts', async () =
   assert.ok(g2);
   a.send({ type: 'remove', index: 0 });
   const b = client('Ben', room); await b.ready;
-  const g3 = await b.until((m) => m.type === 'galaxy');
+  const g3 = b.msgs.find((m) => m.type === 'galaxy') || await b.until((m) => m.type === 'galaxy');
   assert.equal(g3.songs.length, 2, 'removed songs stay in the galaxy for late joiners');
   a.ws.close(); b.ws.close();
 });
@@ -506,4 +510,144 @@ test('a playlist link loads its embeddable songs, and addMany queues them', asyn
   assert.equal(s1.index, 0);
   assert.equal(s1.playing, true);
   a.ws.close();
+});
+
+/* ── music library ── */
+const fakeMp3 = (tag, n = 4000) => Buffer.concat([Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00', 'latin1'), Buffer.from(tag), Buffer.alloc(n, 7)]);
+async function upload(room, body, headers = {}) {
+  const r = await fetch(`${base}/api/upload`, { method: 'POST', body, headers: { 'X-Room': room, 'X-Title': encodeURIComponent('My Song'), 'X-Artist': encodeURIComponent('Me & Co'), 'X-Name': 'Ana', 'X-Duration': '61000', ...headers } });
+  return { status: r.status, body: await r.json() };
+}
+
+test('uploads go into the library, are deduplicated, checked, and need a live room', async () => {
+  const room = newRoom();
+  assert.equal((await upload(room, fakeMp3('x'))).status, 403, 'no one is in that room');
+  const a = client('Ana', room); await a.ready;
+  const up = await upload(room, fakeMp3('one'));
+  assert.equal(up.status, 201);
+  assert.match(up.body.track.id, /^lib-\d+$/);
+  assert.equal(up.body.track.title, 'My Song');
+  assert.equal(up.body.track.artist, 'Me & Co');
+  assert.equal(up.body.track.duration, 61000);
+  const again = await upload(room, fakeMp3('one'));
+  assert.equal(again.status, 200); assert.equal(again.body.duplicate, true); assert.equal(again.body.track.id, up.body.track.id);
+  assert.equal((await upload(room, Buffer.from('<html>not audio</html>'))).status, 415);
+  assert.equal((await upload(room, fakeMp3('big', 2 * 1024 * 1024))).status, 413);
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftypisom'), Buffer.alloc(3000, 1)]);
+  const m4 = await upload(room, mp4, { 'X-Title': 'Video Song' });
+  assert.equal(m4.status, 201);
+  const cfg = await (await fetch(`${base}/api/config`)).json();
+  assert.ok(cfg.library >= 2);
+  a.ws.close();
+});
+
+test('library search and streaming with seeking (Range requests)', async () => {
+  const room = newRoom();
+  const a = client('Ana', room); await a.ready;
+  const body = fakeMp3('stream-me', 10000);
+  const up = await upload(room, body, { 'X-Title': encodeURIComponent('Zebra Waltz'), 'X-Artist': 'Orchestra' });
+  const n = up.body.track.id.slice(4);
+  const found = await (await fetch(`${base}/api/library?q=zebra`)).json();
+  assert.equal(found.results.length, 1); assert.equal(found.results[0].title, 'Zebra Waltz'); assert.equal(found.results[0].src, 'lib');
+  assert.equal((await (await fetch(`${base}/api/library?q=${encodeURIComponent('%_')}`)).json()).results.length, 0, 'wildcards are literal');
+  const all = await (await fetch(`${base}/api/library`)).json();
+  assert.ok(all.results.length >= 1 && all.total >= 1);
+  const full = await fetch(`${base}/media/${n}`);
+  assert.equal(full.status, 200); assert.equal(full.headers.get('content-type'), 'audio/mpeg');
+  assert.ok(Buffer.from(await full.arrayBuffer()).equals(body));
+  const part = await fetch(`${base}/media/${n}`, { headers: { Range: 'bytes=10-19' } });
+  assert.equal(part.status, 206); assert.equal(part.headers.get('content-range'), `bytes 10-19/${body.length}`);
+  assert.ok(Buffer.from(await part.arrayBuffer()).equals(body.subarray(10, 20)));
+  assert.equal((await fetch(`${base}/media/${n}`, { headers: { Range: `bytes=${body.length + 5}-` } })).status, 416);
+  assert.equal((await fetch(`${base}/media/999999`)).status, 404);
+  a.ws.close();
+});
+
+test('library songs play in rooms; the server fills in their details itself', async () => {
+  const room = newRoom();
+  const a = client('Ana', room); await a.ready;
+  const up = await upload(room, fakeMp3('room-song'), { 'X-Title': 'Real Title' });
+  a.send({ type: 'add', track: { id: up.body.track.id, title: 'FAKE', url: 'https://evil.example/x.mp3' } });
+  const s1 = await nextState(a, (m) => m.queue.length === 1);
+  assert.equal(s1.queue[0].title, 'Real Title');
+  assert.equal(s1.queue[0].src, 'lib');
+  assert.match(s1.queue[0].url, /^\/media\/\d+$/);
+  a.send({ type: 'add', track: { id: 'lib-999999' } });
+  a.send({ type: 'ended', playId: s1.playId, error: 'media' }); // a broken library file is skipped, not swapped for YouTube
+  const s2 = await nextState(a, (m) => m.playId > s1.playId);
+  assert.equal(s2.queue.length, 1, 'unknown library ids are refused');
+  assert.ok(a.chat.find((c) => c.system && /Skipped/.test(c.text)));
+  a.ws.close();
+});
+
+test('the galaxy can be reset: empty, from the queue, or from the whole library', async () => {
+  const room = newRoom();
+  const a = client('Ana', room); await a.ready;
+  const b = client('Ben', room); await b.ready;
+  a.send({ type: 'add', track: track('AAAAAAAAAAA') });
+  a.send({ type: 'add', track: track('BBBBBBBBBBB') });
+  a.send({ type: 'remove', index: 1 });
+  await b.until((m) => m.type === 'galaxy' && m.songs.length === 2);
+  a.send({ type: 'resetGalaxy', mode: 'empty' });
+  const e = await b.until((m) => m.type === 'galaxy' && m.reset);
+  assert.equal(e.songs.length, 0); assert.deepEqual(e.reset, { by: 'Ana', mode: 'empty' });
+  a.send({ type: 'resetGalaxy', mode: 'queue' });
+  const q = await b.until((m) => m.type === 'galaxy' && m.reset && m.reset.mode === 'queue');
+  assert.deepEqual(q.songs.map((x) => x.id), ['AAAAAAAAAAA']);
+  a.send({ type: 'resetGalaxy', mode: 'library' });
+  const l = await b.until((m) => m.type === 'galaxy' && m.reset && m.reset.mode === 'library');
+  const total = (await (await fetch(`${base}/api/library`)).json()).total;
+  assert.equal(l.songs.length, Math.min(total, 300)); assert.ok(l.songs.every((x) => x.src === 'lib'));
+  assert.ok(b.chat.find((c) => c.system && /filled the galaxy/.test(c.text)));
+  a.ws.close(); b.ws.close();
+});
+
+test('seed script fills the library from the Internet Archive, only with open licences, and is safe to re-run', async () => {
+  const mp3 = (k) => fakeMp3('seed-' + k, 6000);
+  const ia = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const json = (b) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); };
+    if (u.pathname === '/advancedsearch.php') {
+      if (u.searchParams.get('page') !== '1') return json({ response: { docs: [] } });
+      return json({ response: { docs: [
+        { identifier: 'openalbum', title: 'Open Album', creator: 'Free Band', licenseurl: 'http://creativecommons.org/licenses/by/3.0/' },
+        { identifier: 'ncalbum', title: 'NC Album', creator: 'X', licenseurl: 'http://creativecommons.org/licenses/by-nc/3.0/' },
+        { identifier: 'pdalbum', title: 'Old Album', creator: ['Old Singer'], licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/' },
+      ] } });
+    }
+    if (u.pathname.startsWith('/metadata/')) {
+      const id = u.pathname.split('/')[2];
+      return json({ metadata: { creator: 'Meta' }, files: [
+        { name: `01_${id}_one.mp3`, format: 'VBR MP3', size: '60000', length: '3:05', title: `${id} one` },
+        { name: `02_${id}_two.mp3`, format: 'VBR MP3', size: '60000', length: '125.5' },
+        { name: `03_${id}_three.mp3`, format: 'VBR MP3', size: '60000' },
+        { name: `${id}.flac`, format: 'Flac', size: '900000' },
+      ] });
+    }
+    if (u.pathname.startsWith('/download/')) { res.writeHead(200); return res.end(mp3(u.pathname)); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => ia.listen(0, '127.0.0.1', r));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sj-seed-'));
+  const run = () => new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'seed.js')], { env: { ...process.env, DATA_DIR: dir, IA_BASE: `http://127.0.0.1:${ia.address().port}`, SEED_COUNT: '10' } });
+    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', () => resolve(out));
+  });
+  try {
+    const out1 = await run();
+    assert.match(out1, /added 4 songs/, out1);
+    assert.doesNotMatch(out1, /NC Album|ncalbum/);
+    const out2 = await run();
+    assert.match(out2, /added 0 songs/, out2);
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(dir, 'library.db'));
+    const rows = db.prepare('SELECT title, artist, license, source, source_url, duration_ms FROM tracks ORDER BY id').all();
+    db.close();
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows.map((r) => r.license), ['CC BY 3.0', 'CC BY 3.0', 'Public domain', 'Public domain']);
+    assert.equal(rows[0].title, 'openalbum one'); assert.equal(rows[0].duration_ms, 185000);
+    assert.equal(rows[1].title, 'openalbum two'); assert.equal(rows[1].duration_ms, 125500);
+    assert.equal(rows[2].artist, 'Old Singer');
+    assert.ok(rows.every((r) => r.source === 'archive.org' && r.source_url.startsWith('https://archive.org/details/')));
+  } finally { ia.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

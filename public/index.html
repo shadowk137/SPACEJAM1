@@ -199,6 +199,31 @@ button.room-pill:hover{background:rgba(255,255,255,.12)}
 .ldot{display:inline-block}
 .player-box{width:100%;height:200px;background:#000;border-radius:12px;overflow:hidden;margin-bottom:1rem;flex-shrink:0;border:1px solid rgba(255,255,255,.08)}
 .player-box iframe{width:100%;height:100%;display:block;border:0}
+.player-box{position:relative}
+#libart{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:1rem;
+  background:radial-gradient(circle at 30% 30%,var(--a1,#7c5cfc),transparent 60%),radial-gradient(circle at 75% 70%,var(--a2,#00e5ff),transparent 55%),#07060f}
+#libart .la-n{font-size:2.6rem;line-height:1;filter:drop-shadow(0 0 18px rgba(255,255,255,.5))}
+#libart .la-l{font-size:.68rem;opacity:.85;background:rgba(0,0,0,.45);border-radius:20px;padding:3px 10px}
+#libart a{color:#fff;opacity:.75;font-size:.66rem}
+.player-box.lib #libart{display:flex}
+.player-box.lib #yt,.player-box.lib iframe{visibility:hidden}
+.srctabs{display:flex;gap:4px;margin-bottom:.5rem}
+.srctab{flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#fff;border-radius:8px;padding:6px 0;font:500 .72rem Inter,sans-serif;cursor:pointer;opacity:.6}
+.srctab.on{opacity:1;background:rgba(124,92,252,.25);border-color:rgba(124,92,252,.6)}
+.upbtn{background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.25);color:#fff;border-radius:8px;padding:6px 10px;font:500 .72rem Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.upbtn:hover{border-color:#7c5cfc}
+.badge{font-size:.55rem;letter-spacing:.06em;text-transform:uppercase;border-radius:4px;padding:1px 5px;margin-right:5px;vertical-align:1px;background:rgba(255,255,255,.12)}
+.badge.lib{background:rgba(67,233,123,.2);color:#8ff5b4}
+.badge.yt{background:rgba(255,80,80,.18);color:#ff9a9a}
+.lic{opacity:.6;font-size:.62rem}
+#gx{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:100px;padding:5px 12px;font:500 .72rem Inter,sans-serif;cursor:pointer}
+#gx:hover{border-color:#7c5cfc}
+#gxm{position:fixed;top:52px;left:16px;z-index:120;display:none;width:280px;background:rgba(10,8,20,.96);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px;backdrop-filter:blur(10px)}
+#gxm.v{display:block}
+#gxm button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;border-radius:8px;padding:9px 10px;cursor:pointer;font:500 .8rem Inter,sans-serif}
+#gxm button:hover{background:rgba(255,255,255,.07)}
+#gxm small{display:block;font-weight:400;opacity:.55;font-size:.68rem;margin-top:2px;line-height:1.4}
+#gxm .gxh{font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;padding:4px 10px 6px}
 .blocked{width:100%;margin-bottom:.7rem;background:rgba(247,151,30,.12);border:1px solid rgba(247,151,30,.4);color:#ffd9a0;border-radius:9px;padding:.55rem .8rem;font-family:inherit;font-size:.76rem;cursor:pointer}
 .blocked:hover{background:rgba(247,151,30,.2)}
 .ql{min-height:120px}
@@ -240,7 +265,7 @@ button:disabled{opacity:.5;cursor:default}
 
 <!-- HEADER -->
 <div id="hdr">
-  <div class="logo">⬡ SpaceJam</div>
+  <div style="display:flex;align-items:center;gap:10px"><div class="logo">⬡ SpaceJam</div><button id="gx" onclick="toggleGx()" title="Reset or rebuild the galaxy">✦ Galaxy</button></div>
   <button class="room-pill" id="rl-wrap" onclick="copyInvite()" title="Copy invite link">
     <span class="ldot" id="ldot"></span><span id="rl">Room</span><span style="opacity:.5">· copy invite link</span>
   </button>
@@ -250,6 +275,13 @@ button:disabled{opacity:.5;cursor:default}
   </div>
 </div>
 
+<div id="gxm" role="menu">
+  <div class="gxh">Reset the galaxy for everyone</div>
+  <button onclick="resetGalaxy('empty')">Start fresh<small>Clear it. It grows again from the songs you add and play next.</small></button>
+  <button onclick="resetGalaxy('queue')">From the queue<small>Only the songs in the queue right now.</small></button>
+  <button onclick="resetGalaxy('library')">Whole library<small>Every song in the server’s library, so you can explore and pick.</small></button>
+</div>
+
 <!-- PANEL -->
 <button id="ptog" onclick="togglePanel()" aria-label="Show or hide the player">☰</button>
 <aside id="panel">
@@ -257,7 +289,10 @@ button:disabled{opacity:.5;cursor:default}
   <button id="pwide" onclick="toggleWide()" title="Make the panel wider or narrower">⇔ Wider</button>
   <div class="np">
     <button class="blocked" id="blocked" onclick="unblock()" style="display:none">Your browser paused autoplay. Press here to hear the room.</button>
-    <div class="player-box"><div id="yt"></div></div>
+    <div class="player-box" id="pbox"><div id="yt"></div>
+      <div id="libart"><div class="la-n">♪</div><div class="la-l" id="la-l">From the library</div><a id="la-src" href="#" target="_blank" rel="noopener" style="display:none">Source</a></div>
+    </div>
+    <audio id="au" preload="auto"></audio>
     <div class="tn" id="tn">Nothing playing</div>
     <div class="ta" id="ta">Search a song, or click one in the galaxy</div>
     <div class="prog-wrap">
@@ -282,9 +317,17 @@ button:disabled{opacity:.5;cursor:default}
   </div>
   <div class="ps">
     <div class="sl">Add a song</div>
-    <div class="sw">
+    <div class="srctabs">
+      <button class="srctab on" id="tab-lib" onclick="setSrc('lib')">Library <span id="libn"></span></button>
+      <button class="srctab" id="tab-yt" onclick="setSrc('yt')">YouTube</button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center">
+    <div class="sw" style="flex:1">
       <svg class="si" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
       <input class="si2" id="sq" placeholder="Search a song, or paste a link or playlist" onkeydown="if(event.key==='Enter')doSrch(this.value)" aria-label="Search for a song or paste a YouTube link">
+    </div>
+    <button class="upbtn" id="upbtn" onclick="$('upf').click()" title="Upload music files you have the right to share">⇪ Upload</button>
+    <input type="file" id="upf" accept="audio/*,video/mp4,.mp3,.m4a,.mp4,.ogg,.wav,.flac,.webm" multiple style="display:none" onchange="uploadFiles(this.files)">
     </div>
     <div id="sr"></div>
   </div>
@@ -388,7 +431,24 @@ function hsl2rgb(h, s, l) {
 }
 const SONG_Z = 0.35; // songs are visible from the default zoom now
 
-function growGalaxy(list) {
+function clearGalaxy() {
+  ARTISTS.length = 0; SONGS.length = 0; RIPPLES.length = 0;
+  artistByName.clear(); songById.clear();
+  HUB.rt = 60; hovered = null;
+  document.getElementById('info-card').style.display = 'none';
+}
+function growGalaxy(list, reset) {
+  if (reset) {
+    clearGalaxy();
+    galaxyReady = false; // rebuild quietly, then announce it once
+    growGalaxy(list);
+    for (const a of ARTISTS) a.r = 0.5; for (const x of SONGS) x.r = 0.5; // everything grows in again
+    RIPPLES.push({ wx: 0, wy: 0, wz: 0, col: HUB.col, t0: performance.now(), big: true });
+    const what = { empty: 'cleared the galaxy', queue: 'rebuilt the galaxy from the queue', library: 'filled the galaxy with the library' }[reset.mode];
+    showToast(`✦ ${reset.by} ${what}`);
+    if (reset.mode === 'library') { flyTo(0, 0, SONGS.length > 60 ? 0.35 : 0.6); }
+    return;
+  }
   const firstLoad = !galaxyReady; galaxyReady = true;
   const fresh = [], freshArtists = [];
   for (const g of list) {
@@ -850,7 +910,7 @@ let me = null, members = [];
 let roomCode = '', myName = '';
 let clockOffset = 0, bestRtt = Infinity, clockReady = false;
 let st = { queue: [], index: -1, playing: false, ended: false, pos: 0, ts: 0, playId: 0 };
-let yt = null, ytReady = false, loadedKey = '', loadedPlayId = 0;
+let yt = null, ytReady = false, loadedKey = '', loadedPlayId = 0; // loadedSrc: 'yt' or 'lib'
 let lastResults = [];
 let panelOpen = false;
 let searchOn = true;
@@ -909,7 +969,7 @@ function onMessage(m) {
       (m.chat || []).forEach((c) => addMsg(c.name, c.text, c.color));
       if (!booted) boot();
       break;
-    case 'galaxy': growGalaxy(m.songs || []); break;
+    case 'galaxy': growGalaxy(m.songs || [], m.reset); break;
     case 'members': members = m.members; renderMembers(); renderQueue(); break;
     case 'state': st = m; renderQueue(); renderNowPlaying(); applyPlayback(); break;
     case 'chat': addMsg(m.name, m.text, m.color, m.system); break;
@@ -958,51 +1018,119 @@ function onReady() {
 function onStateChange(e) {
   const S = YT.PlayerState;
   if (e.data === S.PLAYING) { clearTimeout(autoplayTimer); showBlocked(false); }
-  if (e.data === S.ENDED && st.playing && loadedKey) send({ type: 'ended', playId: loadedPlayId });
+  if (e.data === S.ENDED && st.playing && loadedKey && loadedSrc === 'yt') send({ type: 'ended', playId: loadedPlayId });
 }
 function onError(e) {
-  if (!loadedKey) return;
-  showToast('The owner of that video blocks playback outside YouTube. Try another version.');
+  if (!loadedKey || loadedSrc !== 'yt') return;
+  showToast('The owner of that video blocks playback outside YouTube. Trying another version…');
   send({ type: 'ended', playId: loadedPlayId, error: e.data });
 }
+
+/* ── Library player: a plain <audio> element playing files from this server ── */
+const au = document.getElementById('au');
+let loadedSrc = '';
+au.addEventListener('ended', () => { if (st.playing && loadedKey && loadedSrc === 'lib') send({ type: 'ended', playId: loadedPlayId }); });
+au.addEventListener('error', () => {
+  if (!loadedKey || loadedSrc !== 'lib' || !au.getAttribute('src')) return;
+  showToast('That library song couldn’t be played. Skipping it.');
+  send({ type: 'ended', playId: loadedPlayId, error: 'media' });
+});
+au.addEventListener('playing', () => { clearTimeout(autoplayTimer); showBlocked(false); });
+function auPlay() {
+  const p = au.play();
+  if (p && p.catch) p.catch((err) => { if (err && err.name === 'NotAllowedError') showBlocked(true); });
+}
+
+/* One small interface over both players, so the sync logic is written once. */
+const players = {
+  yt: {
+    ready: () => ytReady,
+    load(id, sec, play) { if (play) { yt.loadVideoById({ videoId: id, startSeconds: sec }); watchAutoplay(); } else yt.cueVideoById({ videoId: id, startSeconds: sec }); },
+    state() { const S = YT.PlayerState, ps = yt.getPlayerState(); return ps === S.ENDED ? 'ended' : ps === S.PLAYING ? 'playing' : ps === S.BUFFERING ? 'buffering' : 'paused'; },
+    time: () => yt.getCurrentTime(),
+    play() { yt.playVideo(); watchAutoplay(); },
+    pause: () => yt.pauseVideo(),
+    seek: (sec) => yt.seekTo(sec, true),
+    stop() { if (ytReady) yt.stopVideo(); },
+    duration: () => (ytReady && yt.getDuration ? yt.getDuration() : 0),
+  },
+  lib: {
+    ready: () => true,
+    load(id, sec, play, cur) {
+      au.src = cur.url;
+      const start = () => { try { au.currentTime = sec; } catch (_) { /* not seekable yet */ } if (play) auPlay(); };
+      if (au.readyState >= 1) start(); else au.addEventListener('loadedmetadata', start, { once: true });
+      if (play) watchAutoplay();
+    },
+    state: () => (au.ended ? 'ended' : !au.paused ? (au.readyState < 3 ? 'buffering' : 'playing') : 'paused'),
+    time: () => au.currentTime || 0,
+    play() { auPlay(); watchAutoplay(); },
+    pause: () => au.pause(),
+    seek(sec) { try { au.currentTime = sec; } catch (_) { /* ignore */ } },
+    stop() { au.pause(); au.removeAttribute('src'); au.load(); },
+    duration: () => (Number.isFinite(au.duration) ? au.duration : 0),
+  },
+};
+const srcOf = (t) => (t && t.src === 'lib' ? 'lib' : 'yt');
 
 let autoplayTimer;
 function watchAutoplay() {
   clearTimeout(autoplayTimer);
   autoplayTimer = setTimeout(() => {
-    if (!st.playing || !ytReady) return;
-    const ps = yt.getPlayerState();
-    if (ps !== YT.PlayerState.PLAYING && ps !== YT.PlayerState.BUFFERING) showBlocked(true);
+    if (!st.playing || !loadedSrc) return;
+    const p = players[loadedSrc];
+    if (!p.ready()) return;
+    const ps = p.state();
+    if (ps !== 'playing' && ps !== 'buffering') showBlocked(true);
   }, 3000);
 }
 function showBlocked(on) { $('blocked').style.display = on ? 'block' : 'none'; }
 function unblock() {
   showBlocked(false);
-  if (ytReady) { yt.playVideo(); setTimeout(applyPlayback, 600); }
+  if (loadedSrc === 'lib') auPlay();
+  else if (ytReady) yt.playVideo();
+  setTimeout(applyPlayback, 600);
+}
+
+function showLibArt(cur) {
+  const box = $('pbox');
+  box.classList.toggle('lib', !!cur);
+  if (!cur) return;
+  const h = [...(cur.artist || cur.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  box.style.setProperty('--a1', `hsl(${h % 360},80%,55%)`);
+  box.style.setProperty('--a2', `hsl(${(h * 7) % 360},80%,50%)`);
+  $('la-l').textContent = cur.license ? `Library · ${cur.license}` : 'From the library';
+  const a = $('la-src');
+  if (cur.sourceUrl) { a.href = cur.sourceUrl.split('#')[0]; a.textContent = 'Source and licence ↗'; a.style.display = ''; } else a.style.display = 'none';
 }
 
 /* Make this browser's player match the room's state. Safe to call often. */
 function applyPlayback() {
-  if (!ytReady || !clockReady) return;
-  const S = YT.PlayerState;
+  if (!clockReady) return;
   const cur = st.queue[st.index];
-  if (!cur) { if (loadedKey) { yt.stopVideo(); loadedKey = ''; } return; }
+  if (!cur) {
+    if (loadedKey) { players[loadedSrc].stop(); loadedKey = ''; loadedSrc = ''; showLibArt(null); }
+    return;
+  }
+  const kind = srcOf(cur), p = players[kind];
+  if (!p.ready()) return;
   const key = st.playId + ':' + cur.id;
   const want = Math.max(0, expectedPos()) / 1000;
   if (key !== loadedKey) {
-    loadedKey = key; loadedPlayId = st.playId;
-    if (st.playing) { yt.loadVideoById({ videoId: cur.id, startSeconds: want }); watchAutoplay(); }
-    else yt.cueVideoById({ videoId: cur.id, startSeconds: want });
+    if (loadedSrc && loadedSrc !== kind) players[loadedSrc].stop(); // switching between YouTube and the library
+    loadedKey = key; loadedPlayId = st.playId; loadedSrc = kind;
+    showLibArt(kind === 'lib' ? cur : null);
+    p.load(cur.id, want, st.playing, cur);
     return;
   }
-  const ps = yt.getPlayerState();
-  if (ps === S.ENDED) return;
+  const ps = p.state();
+  if (ps === 'ended') return;
   if (st.playing) {
-    if (ps !== S.PLAYING && ps !== S.BUFFERING) { yt.playVideo(); watchAutoplay(); }
-    if (ps === S.PLAYING && Math.abs(yt.getCurrentTime() - want) > 1.5) yt.seekTo(want, true);
+    if (ps !== 'playing' && ps !== 'buffering') p.play();
+    if (ps === 'playing' && Math.abs(p.time() - want) > 1.5) p.seek(want);
   } else {
-    if (ps === S.PLAYING || ps === S.BUFFERING) yt.pauseVideo();
-    if (Math.abs(yt.getCurrentTime() - want) > 0.6) { yt.seekTo(want, true); yt.pauseVideo(); }
+    if (ps === 'playing' || ps === 'buffering') p.pause();
+    if (Math.abs(p.time() - want) > 0.6) { p.seek(want); p.pause(); }
   }
 }
 setInterval(applyPlayback, 2000);
@@ -1014,7 +1142,7 @@ const prevTrack = () => send({ type: 'prev' });
 function curDuration() {
   const cur = st.queue[st.index];
   let d = 0;
-  if (ytReady && loadedKey && yt.getDuration) d = (yt.getDuration() || 0) * 1000;
+  if (loadedKey && loadedSrc) d = (players[loadedSrc].duration() || 0) * 1000;
   return d || (cur && cur.duration) || 0;
 }
 function seekTo(e) {
@@ -1023,7 +1151,7 @@ function seekTo(e) {
   const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   send({ type: 'seek', pos: Math.floor(f * d) });
 }
-function setVol(v) { store.set('sj_vol', v); if (ytReady) yt.setVolume(Number(v)); }
+function setVol(v) { store.set('sj_vol', v); if (ytReady) yt.setVolume(Number(v)); au.volume = Math.max(0, Math.min(1, Number(v) / 100)); }
 
 /* ── Rendering ── */
 const PLAY_ICON = '<path d="M8 5v14l11-7z"/>';
@@ -1061,7 +1189,7 @@ function renderQueue() {
     <div class="qi${i === st.index ? ' ac' : ''}" data-i="${i}">
       <div class="qn">${i === st.index && st.playing ? '▶' : i + 1}</div>
       <div class="qt">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy">` : '<span>♪</span>'}</div>
-      <div class="qi-inf"><div class="qi-n">${esc(t.title)}${i === st.index ? '<span class="qnow">Now</span>' : ''}</div><div class="qi-a">${esc(t.artist)}</div><div class="qi-by"><i style="background:${esc(colorOf(t.addedBy))}"></i>Added by ${esc(t.addedBy || 'someone')}</div></div>
+      <div class="qi-inf"><div class="qi-n">${t.src === 'lib' ? '<span class="badge lib">Lib</span>' : ''}${esc(t.title)}${i === st.index ? '<span class="qnow">Now</span>' : ''}</div><div class="qi-a">${esc(t.artist)}</div><div class="qi-by"><i style="background:${esc(colorOf(t.addedBy))}"></i>Added by ${esc(t.addedBy || 'someone')}</div></div>
       <div class="qi-d">${t.duration ? fmt(t.duration) : ''}</div>
       <button class="qx" data-x="${i}" aria-label="Remove from queue">×</button>
     </div>`).join('');
@@ -1086,10 +1214,19 @@ function renderMembers() {
 
 /* ── Search ── */
 const LINK_RE = /(?:youtu\.be\/|youtube\.com\/)/i;
+let srcMode = 'lib';
+function setSrc(m) {
+  srcMode = m;
+  $('tab-lib').classList.toggle('on', m === 'lib'); $('tab-yt').classList.toggle('on', m === 'yt');
+  $('sq').placeholder = m === 'lib' ? 'Search the library (Enter on empty shows all)' : (searchOn ? 'Search YouTube, or paste a link or playlist' : 'Paste a YouTube link, then press Enter');
+  $('sq').focus();
+}
 async function doSrch(q) {
-  q = q.trim(); if (!q) return;
+  q = q.trim();
   const el = $('sr'); el.classList.add('v');
   const isLink = LINK_RE.test(q);
+  if (srcMode === 'lib' && !isLink) return searchLibrary(q);
+  if (!q) return;
   if (isLink && /[?&]list=[\w-]{10,}/.test(q) && !/[?&]v=/.test(q) && !/youtu\.be\//.test(q)) return addPlaylist(q);
   if (!isLink && !searchOn) {
     el.innerHTML = '<div class="sr-msg">Search isn’t set up on this server. Paste a YouTube link instead.</div>';
@@ -1121,13 +1258,85 @@ async function addPlaylist(url) {
     showToast(`Adding ${tracks.length} songs from the playlist…`);
   } catch (e) { el.innerHTML = `<div class="sr-msg">${esc(e.message)}</div>`; }
 }
+async function searchLibrary(q) {
+  const el = $('sr');
+  el.innerHTML = '<div class="sr-msg">Searching the library…</div>';
+  try {
+    const r = await fetch('/api/library?q=' + encodeURIComponent(q));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Library search failed.');
+    lastResults = d.results || [];
+    $('libn').textContent = d.total ? `· ${d.total}` : '';
+    if (!lastResults.length) {
+      el.innerHTML = `<div class="sr-msg">${d.total ? 'Nothing in the library matches that.' : 'The library is empty. Upload songs, or wait while the server adds free ones (npm run seed).'}</div>`;
+      return;
+    }
+    renderSR();
+  } catch (e) { el.innerHTML = `<div class="sr-msg">${esc(e.message)}</div>`; }
+}
+
+/* ── Uploads: files go into the server's library database, then into the queue ── */
+function fileDuration(file) {
+  return new Promise((resolve) => {
+    const a = document.createElement('audio'), u = URL.createObjectURL(file);
+    const done = (v) => { URL.revokeObjectURL(u); resolve(v); };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? Math.round(a.duration * 1000) : 0);
+    a.onerror = () => done(0);
+    setTimeout(() => done(0), 5000);
+    a.src = u;
+  });
+}
+function guessMeta(file) {
+  const base = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+  const m = /^(.+?)\s+-\s+(.+)$/.exec(base); // "Artist - Title"
+  return m ? { artist: m[1], title: m[2] } : { artist: me ? me.name : '', title: base };
+}
+async function uploadFiles(files) {
+  files = [...(files || [])]; $('upf').value = '';
+  if (!files.length) return;
+  const el = $('sr'); el.classList.add('v');
+  let ok = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (f.size > uploadMaxMb * 1048576) { showToast(`“${f.name}” is over ${uploadMaxMb} MB, skipped`); continue; }
+    el.innerHTML = `<div class="sr-msg">Uploading ${i + 1} of ${files.length}: ${esc(f.name)}…</div>`;
+    const meta = guessMeta(f);
+    try {
+      const r = await fetch('/api/upload', {
+        method: 'POST', body: f,
+        headers: {
+          'Content-Type': 'application/octet-stream', 'X-Room': roomCode,
+          'X-Title': encodeURIComponent(meta.title), 'X-Artist': encodeURIComponent(meta.artist),
+          'X-Name': encodeURIComponent(me ? me.name : ''), 'X-Duration': String(await fileDuration(f)),
+        },
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Upload failed.');
+      send({ type: 'add', track: { id: d.track.id } });
+      ok++;
+    } catch (e) { showToast(`${f.name}: ${e.message}`); }
+  }
+  el.innerHTML = `<div class="sr-msg">${ok ? `Added ${ok} song${ok === 1 ? '' : 's'} to the library and the queue.` : 'Nothing was uploaded.'}</div>`;
+  refreshLibCount();
+}
+function refreshLibCount() {
+  fetch('/api/config').then((r) => r.json()).then((c) => { $('libn').textContent = c.library ? `· ${c.library}` : ''; uploadMaxMb = c.uploadMaxMb || 30; }).catch(() => {});
+}
+let uploadMaxMb = 30;
+
+/* ── Galaxy reset menu ── */
+function toggleGx(force) { $('gxm').classList.toggle('v', force === undefined ? !$('gxm').classList.contains('v') : force); }
+function resetGalaxy(mode) { toggleGx(false); send({ type: 'resetGalaxy', mode }); }
+document.addEventListener('click', (e) => { if (!e.target.closest('#gxm') && !e.target.closest('#gx')) toggleGx(false); });
+
 function renderSR() {
   const el = $('sr');
   if (!lastResults.length) { el.innerHTML = '<div class="sr-msg">No playable results. Try different words.</div>'; return; }
   el.innerHTML = lastResults.map((t, i) => `
     <div class="sri" data-r="${i}">
       <div class="srt">${t.thumb ? `<img src="${esc(t.thumb)}" alt="" loading="lazy">` : '<span>♪</span>'}</div>
-      <div class="sri-inf"><div class="sri-n">${esc(t.title)}</div><div class="sri-a">${esc(t.artist)}${t.duration ? ' · ' + fmt(t.duration) : ''}</div></div>
+      <div class="sri-inf"><div class="sri-n"><span class="badge ${t.src === 'lib' ? 'lib' : 'yt'}">${t.src === 'lib' ? 'Lib' : 'YT'}</span>${esc(t.title)}</div><div class="sri-a">${esc(t.artist)}${t.duration ? ' · ' + fmt(t.duration) : ''}${t.license ? ` · <span class="lic">${esc(t.license)}</span>` : ''}</div></div>
       <button class="sra" tabindex="-1" aria-label="Add to queue"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg></button>
     </div>`).join('');
 }
@@ -1136,7 +1345,7 @@ $('sr').addEventListener('click', (e) => {
   if (!row) return;
   const t = lastResults[Number(row.dataset.r)];
   if (!t) return;
-  send({ type: 'add', track: t });
+  send({ type: 'add', track: t.src === 'lib' ? { id: t.id } : t });
   showToast('Added “' + t.title + '”');
   $('sr').classList.remove('v');
   $('sq').value = '';
@@ -1146,7 +1355,7 @@ $('sr').addEventListener('click', (e) => {
 function playSongNode(s) {
   if (!booted || !s.meta) return;
   const g = s.meta;
-  send({ type: 'add', track: { id: g.id, title: g.title, artist: g.artist, duration: g.duration }, playNow: true });
+  send({ type: 'add', track: g.src === 'lib' ? { id: g.id } : { id: g.id, title: g.title, artist: g.artist, duration: g.duration }, playNow: true });
 }
 
 /* ── Chat ── */
@@ -1182,8 +1391,11 @@ function boot() {
   try { history.replaceState(null, '', '/?room=' + encodeURIComponent(roomCode)); } catch (_) { /* ignore */ }
   fetch('/api/config').then((r) => r.json()).then((c) => {
     searchOn = !!c.search;
-    if (!searchOn) $('sq').placeholder = 'Paste a YouTube link, then press Enter';
+    uploadMaxMb = c.uploadMaxMb || 30;
+    $('libn').textContent = c.library ? `· ${c.library}` : '';
+    setSrc(c.library || !searchOn ? 'lib' : 'yt');
   }).catch(() => {});
+  au.volume = Number($('vol').value) / 100;
   loadYT();
   setTimeout(() => { if (!panelOpen) togglePanel(); }, 300);
 }

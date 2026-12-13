@@ -13,3 +13,7 @@ services:
         value: "1"
       - key: NODE_VERSION
         value: "22"
+      # The library lives here. On the free plan this folder is wiped on restart.
+      # To keep uploads, add a persistent disk (paid) mounted at /var/data and set DATA_DIR=/var/data.
+      - key: DATA_DIR
+        value: ./data

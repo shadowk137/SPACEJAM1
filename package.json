@@ -1,13 +1,18 @@
 {
-  "name": "spacejam-youtube",
+  "name": "spacejam",
   "version": "1.0.0",
-  "description": "SpaceJam: a synced listening room with a music-galaxy UI, playing through YouTube's embedded player",
+  "description": "SpaceJam: a synced listening room with a growing music galaxy. Plays songs from its own music library or YouTube.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "seed": "node scripts/seed.js",
     "test": "node --test test/*.test.js"
   },
-  "engines": { "node": ">=20.12" },
-  "dependencies": { "ws": "^8.18.0" },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
   "devDependencies": {}
 }
