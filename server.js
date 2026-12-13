@@ -24,6 +24,9 @@ const YT_BASE = process.env.YT_API_BASE || 'https://www.googleapis.com/youtube/v
 const OEMBED_BASE = process.env.YT_OEMBED_BASE || 'https://www.youtube.com/oembed';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const library = require('./library');
+const UPLOAD_MAX = (Number(process.env.UPLOAD_MAX_MB) || 30) * 1024 * 1024;
+const LIBRARY_MAX = (Number(process.env.LIBRARY_MAX_MB) || 3000) * 1024 * 1024;
 
 /* ───────────────────────── helpers ───────────────────────── */
 
@@ -236,6 +239,41 @@ function youtubeErrorResponse(res, err) {
 
 /* ───────────────────────── HTTP ───────────────────────── */
 
+// Stream a library song. Supports Range requests so listeners can seek.
+function serveMedia(req, res, n) {
+  const f = library.fileFor(n);
+  if (!f) { res.writeHead(404); return res.end(); }
+  const base = { 'Content-Type': f.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0, end = f.size - 1, status = 200;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), f.size - 1); }
+    else { start = Math.max(0, f.size - Number(m[2])); }
+    if (start > end || start >= f.size) { res.writeHead(416, { 'Content-Range': `bytes */${f.size}` }); return res.end(); }
+    status = 206; base['Content-Range'] = `bytes ${start}-${end}/${f.size}`;
+  }
+  res.writeHead(status, { ...base, 'Content-Length': end - start + 1 });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(f.path, { start, end }).on('error', () => res.destroy()).pipe(res);
+}
+
+// Read a request body, refusing anything bigger than max.
+function readBody(req, max) {
+  return new Promise((resolve, reject) => {
+    const len = Number(req.headers['content-length'] || 0);
+    if (len > max) { const e = new Error('too big'); e.status = 413; return reject(e); }
+    const parts = []; let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { const e = new Error('too big'); e.status = 413; req.destroy(); return reject(e); }
+      parts.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(parts)));
+    req.on('error', reject);
+  });
+}
+const hdr = (req, k) => { try { return decodeURIComponent(String(req.headers[k] || '')); } catch (_) { return ''; } };
+
 function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? '/index.html' : pathname;
   let file;
@@ -259,7 +297,33 @@ const server = http.createServer(async (req, res) => {
   const ip = clientIp(req);
   try {
     if (url.pathname === '/api/config') {
-      return sendJson(res, 200, { search: !!KEY });
+      const st = library.stats();
+      return sendJson(res, 200, { search: !!KEY, library: st.count, uploadMaxMb: Math.round(UPLOAD_MAX / 1048576) });
+    }
+    const media = /^\/media\/(\d{1,9})$/.exec(url.pathname);
+    if (media && (req.method === 'GET' || req.method === 'HEAD')) return serveMedia(req, res, media[1]);
+    if (url.pathname === '/api/library') {
+      if (rateLimited(ip, 'library', 60, 60000)) return sendJson(res, 429, { error: 'Slow down a little, then try again.' });
+      return sendJson(res, 200, { results: library.search(url.searchParams.get('q') || '', 40), total: library.stats().count });
+    }
+    if (url.pathname === '/api/upload') {
+      if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+      // Only people who are in a room right now can upload, so a public server isn't an open file host.
+      const room = rooms.get(String(req.headers['x-room'] || '').toUpperCase());
+      if (!room || !room.clients.size) return sendJson(res, 403, { error: 'Join a room first, then upload.' });
+      if (rateLimited(ip, 'upload', 20, 60 * 60000)) return sendJson(res, 429, { error: 'That’s a lot of uploads. Try again in a while.' });
+      if (library.stats().bytes > LIBRARY_MAX) return sendJson(res, 507, { error: 'The library is full on this server.' });
+      let buf;
+      try { buf = await readBody(req, UPLOAD_MAX); } catch (e) {
+        return sendJson(res, e.status || 400, { error: e.status === 413 ? `Files can be up to ${Math.round(UPLOAD_MAX / 1048576)} MB.` : 'Upload failed.' });
+      }
+      try {
+        const out = library.addAudio(buf, {
+          title: hdr(req, 'x-title'), artist: hdr(req, 'x-artist'), duration: Number(req.headers['x-duration']) || 0,
+          addedBy: hdr(req, 'x-name'), source: 'upload',
+        });
+        return sendJson(res, out.duplicate ? 200 : 201, out);
+      } catch (e) { return sendJson(res, e.status || 400, { error: e.message }); }
     }
     if (url.pathname === '/api/search') {
       if (!KEY) return sendJson(res, 503, { error: 'Search isn’t set up on this server. Paste a YouTube link instead.' });
@@ -329,11 +393,11 @@ const position = (r) => (r.playing ? r.basePos + (Date.now() - r.baseTime) : r.b
 function recordSong(r, t) {
   if (!r.songs.has(t.id)) {
     if (r.songs.size >= 300) return;
-    r.songs.set(t.id, { id: t.id, title: t.title, artist: t.artist, thumb: t.thumb, duration: t.duration, addedBy: t.addedBy, plays: 0 });
+    r.songs.set(t.id, { id: t.id, src: t.src || 'yt', title: t.title, artist: t.artist, thumb: t.thumb || '', duration: t.duration, addedBy: t.addedBy, plays: 0 });
     r.gv += 1;
   }
 }
-const galaxyMsg = (r) => JSON.stringify({ type: 'galaxy', songs: [...r.songs.values()] });
+const galaxyMsg = (r, extra) => JSON.stringify({ type: 'galaxy', songs: [...r.songs.values()], ...extra });
 function startTrack(r, i) {
   const cur = r.queue[i];
   if (cur) { recordSong(r, cur); const g = r.songs.get(cur.id); if (g) { g.plays += 1; r.gv += 1; } }
@@ -367,6 +431,10 @@ const notice = (r, text, except) => broadcast(r, JSON.stringify({ type: 'chat', 
 function cleanTrack(t, by) {
   if (!t || typeof t !== 'object') return null;
   const id = String(t.id || '');
+  if (id.startsWith('lib-')) {
+    const lt = library.get(id);
+    return lt ? { ...lt, addedBy: by } : null;
+  }
   if (!/^[\w-]{11}$/.test(id)) return null;
   return {
     id,
@@ -390,6 +458,7 @@ function skipFailed(r, t) {
 function recoverFromError(r) {
   const idx = r.index, t = r.queue[idx];
   if (!t) return;
+  if (t.src === 'lib') { r.playId += 1; return skipFailed(r, t); }
   const tried = t.tried || [t.id];
   r.playId += 1; // ignore the other listeners' identical error reports
   const done = (alt) => {
@@ -455,6 +524,16 @@ function handleMessage(ws, m) {
       recordSong(r, t);
       if (r.index === -1 || r.ended || m.playNow === true) startTrack(r, r.queue.length - 1);
       return pushState(r);
+    }
+    case 'resetGalaxy': { // start the galaxy over: empty, from the queue, or from the whole library
+      const mode = ['empty', 'queue', 'library'].includes(m.mode) ? m.mode : 'empty';
+      r.songs = new Map();
+      if (mode === 'queue') r.queue.forEach((t) => recordSong(r, t));
+      if (mode === 'library') library.all(300).forEach((t) => recordSong(r, t));
+      r.gv += 1; r.gvSent = r.gv;
+      broadcast(r, galaxyMsg(r, { reset: { by: name, mode } }));
+      const what = { empty: 'cleared the galaxy', queue: 'rebuilt the galaxy from the queue', library: 'filled the galaxy with the whole library' }[mode];
+      return notice(r, `${name} ${what}`);
     }
     case 'addMany': { // a whole playlist at once
       if (!Array.isArray(m.tracks)) return;
@@ -605,7 +684,13 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => {
     const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
     console.log(`SpaceJam is running at http://${shown}:${server.address().port}/`);
-    if (!KEY) console.log('No YOUTUBE_API_KEY set: search is off, but pasting YouTube links works.');
+    if (!KEY) console.log('No YOUTUBE_API_KEY set: YouTube search is off, but the library and pasting YouTube links work.');
+    const st = library.stats();
+    console.log(`Library: ${st.count} songs in ${library.DATA_DIR}`);
+    if (!st.count && process.env.SEED_ON_START !== '0') {
+      console.log('The library is empty, so free-to-share songs are being added in the background (npm run seed does the same).');
+      require('./scripts/seed').seed({ log: (x) => console.log('[seed] ' + x) }).catch((e) => console.log('[seed] stopped: ' + e.message));
+    }
     if (HOST === '127.0.0.1') console.log('Only this computer can connect. Set HOST=0.0.0.0 to allow your local network.');
   });
 }
